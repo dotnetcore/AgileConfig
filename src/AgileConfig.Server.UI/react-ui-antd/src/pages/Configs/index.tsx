@@ -261,7 +261,8 @@ const configs: React.FC<ConfigsProps> = (props) => {
         }
         <br />
         <br />
-        <div>
+        {/* showCount is positioned below the textarea; keep room for it above the buttons. */}
+        <div style={{ marginBottom: 24 }}>
          <TextArea autoSize placeholder={intl.formatMessage({
            id: 'pages.configs.publish_log_placeholder'
          })} maxLength={50} showCount={true}
@@ -498,15 +499,21 @@ const configs: React.FC<ConfigsProps> = (props) => {
         }}
         headerTitle= {
           <Space size="middle">
-              <Badge count={waitPublishStatus.addCount} size="small" offset={[-5, 0]}>
-                <Tag color="blue" hidden={waitPublishStatus.addCount===0}>{intl.formatMessage({id:'pages.configs.table.cols.status.0'})}</Tag>
-              </Badge>
-              <Badge count={waitPublishStatus.editCount} size="small" offset={[-5, 0]}>
-                <Tag color="gold" hidden={waitPublishStatus.editCount===0}>{intl.formatMessage({id:'pages.configs.table.cols.action.edit'})}</Tag>
-              </Badge>
-              <Badge count={waitPublishStatus.deleteCount} size="small" offset={[-5, 0]}>
-                <Tag color="red" hidden={waitPublishStatus.deleteCount===0}>{intl.formatMessage({id:'pages.configs.table.cols.action.delete'})}</Tag>
-              </Badge>
+              {waitPublishStatus.addCount > 0 ? (
+                <Badge count={waitPublishStatus.addCount} size="small" offset={[-5, 0]}>
+                  <Tag color="blue">{intl.formatMessage({id:'pages.configs.table.cols.status.0'})}</Tag>
+                </Badge>
+              ) : null}
+              {waitPublishStatus.editCount > 0 ? (
+                <Badge count={waitPublishStatus.editCount} size="small" offset={[-5, 0]}>
+                  <Tag color="gold">{intl.formatMessage({id:'pages.configs.table.cols.action.edit'})}</Tag>
+                </Badge>
+              ) : null}
+              {waitPublishStatus.deleteCount > 0 ? (
+                <Badge count={waitPublishStatus.deleteCount} size="small" offset={[-5, 0]}>
+                  <Tag color="red">{intl.formatMessage({id:'pages.configs.table.cols.action.delete'})}</Tag>
+                </Badge>
+              ) : null}
           </Space>
         }
         toolBarRender={() => [
@@ -522,7 +529,7 @@ const configs: React.FC<ConfigsProps> = (props) => {
               icon={<VerticalAlignTopOutlined />}
               type="primary"
               className="success"
-              hidden={
+              disabled={
                 waitPublishStatus.addCount + waitPublishStatus.editCount + waitPublishStatus.deleteCount === 0
               }
               onClick={() => {
