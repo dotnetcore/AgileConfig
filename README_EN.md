@@ -71,6 +71,16 @@ A .net client to read configurations from server node .
 Node is just a .net core app . Client connect to the node in real time over websocket . Any node can be an admin console to manage configurations.
 ### database
 AgileConfig support most popular databases.    
+
+#### Database outage recovery
+
+Database initialization retries with exponential backoff (2 to 30 seconds). Until initialization succeeds, business endpoints return HTTP `503` with `Retry-After`; the node does not invent environment settings or bypass authentication. `GET /health/live` is database-independent and suitable for container liveness checks; HTTP `200` does not imply configuration availability. Node and registry monitoring are hosted background services: failed rounds are retried, and shutdown cancels HTTP checks and waits for outstanding work.
+
+Repository calls share a circuit per database connection, including environments using that same connection. After 3 consecutive connectivity failures, the circuit rejects calls for 10 seconds, then admits one recovery probe. Syntax/constraint errors and request cancellation do not trip it. Database writes are never automatically retried.
+
+Configure `databaseResilience:failureThreshold` (default `3`), `databaseResilience:breakSeconds` (default `10`), and `serviceHealthCheckRecoveryGraceSeconds` (default `60`); all must be positive. For Docker, replace `:` with `__`. During the startup/recovery grace period, heartbeat expiry cannot mark services unhealthy or remove them; active HTTP health checks still run. Allow enough time for clients to reconnect and send heartbeats.
+
+These protections do not provide offline server snapshots or guarantee configuration reads during an outage. Use database HA and client caches as well. In-flight database calls remain subject to provider connection/command timeouts.
 dbprovider :   
 sqlserver = SqlServer   
 mysql = MySql   
@@ -95,6 +105,40 @@ sudo docker run \
 ```
 
 After the docker instance has successfully started you can visit http://localhost:5000 . 
+
+#### Connect to MongoDB with a private CA (self-signed certificate)
+
+When the MongoDB server certificate is signed by a private CA (for example a self-hosted replica set),
+pass that CA to AgileConfig. Otherwise the driver fails with
+`The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot`.
+
+Two equivalent ways:
+
+```shell
+# 1) connection string option, the same form mongosh and the other official drivers accept
+-e db__conn="mongodb://user:pwd@mdb1.example.com:27017/db?replicaSet=rs0&authSource=admin&tls=true&tlsCAFile=/certs/ca.crt" \
+-v /host/path/ca.crt:/certs/ca.crt:ro \
+
+# 2) dedicated setting, keeps the connection string portable across environments
+-e db__tls__caFile=/certs/ca.crt \
+-v /host/path/ca.crt:/certs/ca.crt:ro \
+```
+
+| Setting | Environment variable | Description |
+|---|---|---|
+| `db:tls:caFile` | `db__tls__caFile` | Path of the CA file (PEM or DER). A relative path resolves against the application directory. Mount the file into the container first. |
+| `db:tls:ca` | `db__tls__ca` | Inline CA content: PEM (write line breaks as `\n`) or Base64 encoded DER. Useful when the certificate is injected as a secret instead of a file. |
+| `db:tls:allowInvalidHostnames` | `db__tls__allowInvalidHostnames` | Skip the host name check only; chain validation still applies. |
+| `db:tls:allowInvalidCertificates` | `db__tls__allowInvalidCertificates` | Skip certificate validation completely. Debug only. |
+| `db:tls:checkCertificateRevocation` | `db__tls__checkCertificateRevocation` | Check CRL / OCSP while building the chain from `caFile` / `ca`. |
+
+> - When none of them is set, the behavior is identical to previous versions (the OS trust store is used).
+> - The boolean options default to `false` and never enable TLS on their own. When custom TLS settings are effective (for example a CA is configured), TLS is enabled automatically unless the connection string explicitly says `tls=false` (or `ssl=false`), which always wins.
+> - Rebuilt certificate chains keep the serverAuth (`1.3.6.1.5.5.7.3.1`) usage constraint, so a certificate that only allows clientAuth is still rejected.
+> - Per environment override: `db:env:{TEST|STAGING|PROD}:tls:*`; a missing key falls back to `db:tls:*`.
+> - `tlsCAFile`, `tlsAllowInvalidCertificates` and `tlsAllowInvalidHostnames` (including the legacy `ssl` prefix) are recognized by AgileConfig and stripped from the connection string before it reaches the .NET driver, which does not support them natively. All other options are passed through.
+> - Client certificates (mTLS, `tlsCertificateKeyFile`) are not supported yet; a clear error is returned.
+> - The private CA is additional trust: certificates already trusted by the OS still work.
 
 ## use client
 install client lib from nuget：
