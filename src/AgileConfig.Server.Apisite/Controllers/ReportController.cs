@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using AgileConfig.Server.Apisite.Websocket;
+using AgileConfig.Server.Application;
 using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
 using Microsoft.AspNetCore.Mvc;
@@ -16,23 +17,20 @@ public class ReportController : Controller
 {
     private readonly IAppService _appService;
     private readonly IConfigService _configService;
-    private readonly IRemoteServerNodeProxy _remoteServerNodeProxy;
-    private readonly IServerNodeService _serverNodeService;
+    private readonly INodeDirectory _nodeDirectory;
     private readonly IServiceInfoService _serviceInfoService;
     private readonly IWebsocketCollection _websocketCollection;
 
     public ReportController(
         IConfigService configService,
         IAppService appService,
-        IServerNodeService serverNodeService,
-        IRemoteServerNodeProxy remoteServerNodeProxy,
+        INodeDirectory nodeDirectory,
         IServiceInfoService serviceInfoService,
         IWebsocketCollection websocketCollection)
     {
         _appService = appService;
         _configService = configService;
-        _serverNodeService = serverNodeService;
-        _remoteServerNodeProxy = remoteServerNodeProxy;
+        _nodeDirectory = nodeDirectory;
         _serviceInfoService = serviceInfoService;
         _websocketCollection = websocketCollection;
     }
@@ -49,49 +47,30 @@ public class ReportController : Controller
     }
 
     /// <summary>
-    ///     Get client connections on a specific node.
+    ///     Search the clients connected to one node, or to every node when <paramref name="nodeId" /> is empty.
+    ///     Nodes that cannot be asked are skipped.
     /// </summary>
-    /// <param name="address">Server address to inspect.</param>
-    /// <returns>JSON result containing the client report.</returns>
-    public IActionResult ServerNodeClients(string address)
-    {
-        var report = _remoteServerNodeProxy.GetClientsReportAsync(address);
-
-        return Json(report);
-    }
-
-    public async Task<IActionResult> SearchServerNodeClients(string address, string appId, string env, int current,
+    public async Task<IActionResult> SearchServerNodeClients(string nodeId, string appId, string env, int current,
         int pageSize)
     {
         if (current <= 0) throw new ArgumentException("current can not less than 1 .");
         if (pageSize <= 0) throw new ArgumentException("pageSize can not less than 1 .");
-        var addressess = new List<string>();
-        var nodes = await _serverNodeService.GetAllNodesAsync();
-        if (string.IsNullOrEmpty(address))
-        {
-            addressess.AddRange(nodes.Where(x => x.Status == NodeStatus.Online).Select(n => n.Id.ToString()));
-        }
-        else
-        {
-            if (nodes.Any(x =>
-                    x.Status == NodeStatus.Online &&
-                    x.Id.ToString().Equals(address, StringComparison.CurrentCultureIgnoreCase)))
-                addressess.Add(address);
-        }
 
-        var clients = new List<ClientInfo>();
-        foreach (var addr in addressess)
-        {
-            var report = await _remoteServerNodeProxy.GetClientsReportAsync(addr);
-            if (report != null && report.Infos != null) clients.AddRange(report.Infos);
-        }
+        var nodeIds = string.IsNullOrEmpty(nodeId)
+            ? _nodeDirectory.GetNodes().Select(x => x.Id).ToList()
+            : [nodeId];
+        var reports = await Task.WhenAll(nodeIds.Select(id =>
+            _nodeDirectory.GetClientsAsync(id, HttpContext.RequestAborted)));
+        var clients = reports.Where(x => x.Succeeded).SelectMany(x => x.Value).ToList();
 
         // filter by env
         if (!string.IsNullOrEmpty(env))
-            clients = clients.Where(x => x.Env.Contains(env, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            clients = clients.Where(x => x.Env?.Contains(env, StringComparison.CurrentCultureIgnoreCase) == true)
+                .ToList();
         // filter by appid
         if (!string.IsNullOrEmpty(appId))
-            clients = clients.Where(x => x.AppId.Contains(appId, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            clients = clients
+                .Where(x => x.AppId?.Contains(appId, StringComparison.CurrentCultureIgnoreCase) == true).ToList();
 
         var page = clients.OrderBy(i => i.Address).ThenBy(i => i.Id).Skip((current - 1) * pageSize).Take(pageSize);
 
@@ -126,48 +105,21 @@ public class ReportController : Controller
     }
 
     /// <summary>
-    ///     Get the number of server nodes.
+    ///     Get the number of nodes: the management node and the connected service nodes.
     /// </summary>
     /// <returns></returns>
-    public async Task<IActionResult> NodeCount()
+    public IActionResult NodeCount()
     {
-        var nodeCount = (await _serverNodeService.GetAllNodesAsync()).Count;
-        return Json(nodeCount);
+        return Json(_nodeDirectory.GetNodes().Count);
     }
 
     /// <summary>
-    ///     Get status information for all nodes.
+    ///     Get the management node and the connected service nodes with their client counts.
     /// </summary>
     /// <returns></returns>
-    public async Task<IActionResult> RemoteNodesStatus()
+    public IActionResult RemoteNodesStatus()
     {
-        var nodes = await _serverNodeService.GetAllNodesAsync();
-        var result = new List<object>();
-
-        foreach (var serverNode in nodes)
-        {
-            if (serverNode.Status == NodeStatus.Offline)
-            {
-                result.Add(new
-                {
-                    n = serverNode,
-                    server_status = new ClientInfos
-                    {
-                        ClientCount = 0,
-                        Infos = new List<ClientInfo>()
-                    }
-                });
-                continue;
-            }
-
-            result.Add(new
-            {
-                n = serverNode,
-                server_status = await _remoteServerNodeProxy.GetClientsReportAsync(serverNode.Id)
-            });
-        }
-
-        return Json(result);
+        return Json(_nodeDirectory.GetNodes());
     }
 
     public async Task<IActionResult> ServiceCount()

@@ -12,7 +12,6 @@ public static class MongodbRepositoryExt
         services.AddScoped<IConfigRepository, ConfigRepository>();
         services.AddScoped<IPublishDetailRepository, PublishDetailRepository>();
         services.AddScoped<IPublishTimelineRepository, PublishTimelineRepository>();
-        services.AddScoped<IServerNodeRepository, ServerNodeRepository>();
         services.AddScoped<IServiceInfoRepository, ServiceInfoRepository>();
         services.AddScoped<ISettingRepository, SettingRepository>();
         services.AddScoped<ISysLogRepository, SysLogRepository>();

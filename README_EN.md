@@ -74,7 +74,7 @@ AgileConfig support most popular databases.
 
 #### Database outage recovery
 
-Database initialization retries with exponential backoff (2 to 30 seconds). Until initialization succeeds, management and service registry endpoints return HTTP `503` with `Retry-After`; the node does not invent environment settings or bypass authentication. Configuration clients are not held back by this, see the configuration snapshot below. `GET /health/live` is database-independent and suitable for container liveness checks; HTTP `200` does not imply configuration availability. Node and registry monitoring are hosted background services: failed rounds are retried, and shutdown cancels HTTP checks and waits for outstanding work.
+Database initialization retries with exponential backoff (2 to 30 seconds). Until initialization succeeds, management and service registry endpoints return HTTP `503` with `Retry-After`; the node does not invent environment settings or bypass authentication. Configuration clients are not held back by this, see the configuration snapshot below. `GET /health/live` is database-independent and suitable for container liveness checks; HTTP `200` does not imply configuration availability. Registry monitoring is a hosted background service: failed rounds are retried, and shutdown cancels HTTP checks and waits for outstanding work.
 
 Repository calls share a circuit per database connection, including environments using that same connection. After 3 consecutive connectivity failures, the circuit rejects calls for 10 seconds, then admits one recovery probe. Syntax/constraint errors and request cancellation do not trip it. Database writes are never automatically retried.
 
@@ -110,7 +110,9 @@ How a service node syncs:
 - The service node keeps a WebSocket channel to the management node, which tells it to sync as soon as its snapshot changes. Independently of the channel the service node checks every `node:syncIntervalSeconds` seconds and retries failures with backoff.
 - While the management node is unavailable, a service node keeps serving the last synced snapshot, also after a restart. With `node:snapshotMaxStaleSeconds` set it stops serving once that time has passed, and resumes after it has synced with the management node again.
 - Until a service node has its first snapshot, `GET /health/ready` and client reads return `503`.
-- The node list page is kept for now to manage the management node itself. Service nodes do not serve `/home/echo`, `/report/*` or `/RemoteOP/*`; do not add them to the node list.
+- The node page of the admin console is a read-only list of the management node and the service nodes currently connected over `/nodesync/ws`: role, node id, source address, snapshot version, client count, connection time, and last heartbeat and report times. A service node disappears from the list when it disconnects; nodes cannot be added or removed by hand. The node id is kept in the `node-id` file in the snapshot directory.
+- A service node reports its snapshot version and client count when it connects, after each sync and every `node:syncIntervalSeconds` seconds, so counts in the list may lag slightly.
+- The clients page lists the clients of service nodes and sends reload and offline actions to them over the node channel; clients of the management node are handled in process. If the target node is not connected or does not answer, the action fails at once.
 dbprovider :   
 sqlserver = SqlServer   
 mysql = MySql   

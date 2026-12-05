@@ -1,32 +1,13 @@
 import request from '@/utils/request';
-import { NodeItem } from './data';
 
 export async function queryNodes() {
-  return request('servernode/all', {
-  });
+  return request('servernode/all');
 }
 
-export async function addNode(params:NodeItem) {
-  return request('servernode/add', {
+/** Notifies the clients of one node, or of every node when nodeId is empty, to reload their configuration. */
+export async function allClientReload(nodeId?: string) {
+  return request('RemoteServerProxy/AllClients_Reload', {
     method: 'POST',
-    data: {
-      ...params
-    }
+    params: nodeId ? { nodeId } : {},
   });
 }
-
-export async function delNode(params:NodeItem) {
-  return request('servernode/delete', {
-    method: 'POST',
-    data: {
-      ...params
-    }
-  });
-}
- 
-export async function allClientReload(params:NodeItem) {
-  return request('RemoteServerProxy/AllClients_Reload?address=' + params.address, {
-    method: 'POST',
-  });
-}
- 

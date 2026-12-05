@@ -20,8 +20,6 @@ public static class Functions
     public const string Config_Offline = "CONFIG_OFFLINE";
 
     public const string Node_Read = "NODE_READ";
-    public const string Node_Add = "NODE_ADD";
-    public const string Node_Delete = "NODE_DELETE";
 
     public const string Client_Read = "CLIENT_READ";
     public const string Client_Refresh = "CLIENT_REFRESH";
@@ -65,8 +63,6 @@ public static class Functions
 
             // Node permissions
             Node_Read,
-            Node_Add,
-            Node_Delete,
 
             // Client permissions
             Client_Refresh,

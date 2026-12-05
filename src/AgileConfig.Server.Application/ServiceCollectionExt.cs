@@ -16,7 +16,6 @@ public static class ServiceCollectionExt
         services.AddScoped<IConfigurationManagementService, ConfigurationManagementService>();
         services.AddScoped<IPublishedConfigurationQueryService, PublishedConfigurationQueryService>();
         services.AddScoped<IReleaseManagementService, ReleaseManagementService>();
-        services.AddScoped<INodeManagementService, NodeManagementService>();
         services.AddScoped<IServiceInstanceManagementService, ServiceInstanceManagementService>();
         services.AddScoped<IUserManagementService, UserManagementService>();
         services.AddScoped<IRoleManagementService, RoleManagementService>();

@@ -13,37 +13,19 @@ namespace AgileConfig.Server.EventHandler;
 
 public class ServiceRegisterHandler : IEventHandler<ServiceRegisteredEvent>
 {
-    private readonly IRemoteServerNodeProxy _remoteServerNodeProxy;
-    private readonly IServerNodeService _serverNodeService;
+    private readonly IClientBroadcaster _clients;
     private readonly ISysLogService _sysLogService;
 
-    public ServiceRegisterHandler(
-        IRemoteServerNodeProxy remoteServerNodeProxy,
-        IServerNodeService serverNodeService,
-        ISysLogService sysLogService
-    )
+    public ServiceRegisterHandler(IClientBroadcaster clients, ISysLogService sysLogService)
     {
-        _remoteServerNodeProxy = remoteServerNodeProxy;
-        _serverNodeService = serverNodeService;
+        _clients = clients;
         _sysLogService = sysLogService;
     }
 
     public async Task Handle(IEvent evt)
     {
         var evtInstance = evt as ServiceRegisteredEvent;
-        var serverNodes = await _serverNodeService.GetAllNodesAsync();
-        foreach (var serverNode in serverNodes.Where(x => x.Status == NodeStatus.Online))
-        {
-            //clear cache
-            _ = _remoteServerNodeProxy.ClearServiceInfoCache(serverNode.Id);
-            //send ws action
-            var act = new WebsocketAction
-            {
-                Module = ActionModule.RegisterCenter,
-                Action = ActionConst.Reload
-            };
-            _ = _remoteServerNodeProxy.AllClientsDoActionAsync(serverNode.Id, act);
-        }
+        RegistryClients.Reload(_clients);
 
         await _sysLogService.AddSysLogAsync(new SysLog
         {
@@ -56,37 +38,19 @@ public class ServiceRegisterHandler : IEventHandler<ServiceRegisteredEvent>
 
 public class ServiceUnRegisterHandler : IEventHandler<ServiceUnRegisterEvent>
 {
-    private readonly IRemoteServerNodeProxy _remoteServerNodeProxy;
-    private readonly IServerNodeService _serverNodeService;
+    private readonly IClientBroadcaster _clients;
     private readonly ISysLogService _sysLogService;
 
-    public ServiceUnRegisterHandler(
-        IRemoteServerNodeProxy remoteServerNodeProxy,
-        IServerNodeService serverNodeService,
-        ISysLogService sysLogService
-    )
+    public ServiceUnRegisterHandler(IClientBroadcaster clients, ISysLogService sysLogService)
     {
-        _remoteServerNodeProxy = remoteServerNodeProxy;
-        _serverNodeService = serverNodeService;
+        _clients = clients;
         _sysLogService = sysLogService;
     }
 
     public async Task Handle(IEvent evt)
     {
         var evtInstance = evt as ServiceUnRegisterEvent;
-        var serverNodes = await _serverNodeService.GetAllNodesAsync();
-        foreach (var serverNode in serverNodes.Where(x => x.Status == NodeStatus.Online))
-        {
-            //clear cache
-            _ = _remoteServerNodeProxy.ClearServiceInfoCache(serverNode.Id);
-            //send ws action
-            var act = new WebsocketAction
-            {
-                Module = ActionModule.RegisterCenter,
-                Action = ActionConst.Reload
-            };
-            _ = _remoteServerNodeProxy.AllClientsDoActionAsync(serverNode.Id, act);
-        }
+        RegistryClients.Reload(_clients);
 
         await _sysLogService.AddSysLogAsync(new SysLog
         {
@@ -99,25 +63,22 @@ public class ServiceUnRegisterHandler : IEventHandler<ServiceUnRegisterEvent>
 
 public class ServiceStatusUpdateHandler : IEventHandler<ServiceStatusUpdateEvent>
 {
+    private readonly IClientBroadcaster _clients;
     private readonly ILogger _logger;
-    private readonly IRemoteServerNodeProxy _remoteServerNodeProxy;
     private readonly IRestClient _restClient;
-    private readonly IServerNodeService _serverNodeService;
     private readonly IServiceInfoService _serviceInfoService;
     private readonly ISysLogService _sysLogService;
 
     public ServiceStatusUpdateHandler(
-        IRemoteServerNodeProxy remoteServerNodeProxy,
+        IClientBroadcaster clients,
         ILoggerFactory loggerFactory,
         IRestClient restClient,
-        IServerNodeService serverNodeService,
         IServiceInfoService serviceInfoService,
         ISysLogService sysLogService
     )
     {
-        _remoteServerNodeProxy = remoteServerNodeProxy;
+        _clients = clients;
         _restClient = restClient;
-        _serverNodeService = serverNodeService;
         _serviceInfoService = serviceInfoService;
         _sysLogService = sysLogService;
         _logger = loggerFactory.CreateLogger<ServiceStatusUpdateHandler>();
@@ -125,19 +86,7 @@ public class ServiceStatusUpdateHandler : IEventHandler<ServiceStatusUpdateEvent
 
     public async Task Handle(IEvent evt)
     {
-        var serverNodes = await _serverNodeService.GetAllNodesAsync();
-        foreach (var serverNode in serverNodes.Where(x => x.Status == NodeStatus.Online))
-        {
-            //clear cache
-            _ = _remoteServerNodeProxy.ClearServiceInfoCache(serverNode.Id);
-            //send ws action
-            var act = new WebsocketAction
-            {
-                Module = ActionModule.RegisterCenter,
-                Action = ActionConst.Reload
-            };
-            _ = _remoteServerNodeProxy.AllClientsDoActionAsync(serverNode.Id, act);
-        }
+        RegistryClients.Reload(_clients);
 
         var evtInstance = evt as ServiceStatusUpdateEvent;
         var id = evtInstance?.UniqueId;
@@ -185,5 +134,21 @@ public class ServiceStatusUpdateHandler : IEventHandler<ServiceStatusUpdateEvent
         {
             _logger.LogError(e, $"try to send message to alarm url {service.AlarmUrl} but failed");
         }
+    }
+}
+
+/// <summary>
+///     The registry runs on the management node only, so only clients connected to this node are told to reload
+///     their service list.
+/// </summary>
+internal static class RegistryClients
+{
+    public static void Reload(IClientBroadcaster clients)
+    {
+        clients.SendActionToAll(new WebsocketAction
+        {
+            Module = ActionModule.RegisterCenter,
+            Action = ActionConst.Reload
+        });
     }
 }

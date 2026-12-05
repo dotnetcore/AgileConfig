@@ -195,35 +195,32 @@ public class V2RestApiEndpointsIntegrationTests
     }
 
     [TestMethod]
-    public async Task Nodes_ShouldUseOpaqueIdentifiersAndStandardStatuses()
+    public async Task Nodes_ShouldBeReadOnlyAndIncludeTheManagementNode()
     {
         using var host = new V2ApiSiteTestHost();
-        var address = $"http://127.0.0.1:{Random.Shared.Next(20000, 30000)}";
 
-        var create = await host.SendAsync(HttpMethod.Post, "/api/v2/nodes", new
-        {
-            address,
-            remark = "v2 integration node"
-        });
-        Assert.AreEqual(HttpStatusCode.Created, create.StatusCode);
-        var node = await V2ApiSiteTestHost.ReadJsonAsync(create);
+        var list = await host.SendAsync(HttpMethod.Get, "/api/v2/nodes");
+        Assert.AreEqual(HttpStatusCode.OK, list.StatusCode);
+        var nodes = await V2ApiSiteTestHost.ReadJsonAsync(list);
+        Assert.AreEqual(1, nodes.GetArrayLength());
+        var node = nodes[0];
+        Assert.AreEqual("management", node.GetProperty("role").GetString());
+        Assert.IsTrue(node.GetProperty("online").GetBoolean());
         var nodeId = node.GetProperty("id").GetString();
         Assert.IsFalse(string.IsNullOrWhiteSpace(nodeId));
-        Assert.IsFalse(nodeId.Contains('/'));
 
         var get = await host.SendAsync(HttpMethod.Get, $"/api/v2/nodes/{nodeId}");
         Assert.AreEqual(HttpStatusCode.OK, get.StatusCode);
+        Assert.AreEqual(nodeId, (await V2ApiSiteTestHost.ReadJsonAsync(get)).GetProperty("id").GetString());
 
-        var duplicate = await host.SendAsync(HttpMethod.Post, "/api/v2/nodes", new { address });
-        await AssertProblem(duplicate, HttpStatusCode.Conflict);
-
-        var delete = await host.SendAsync(HttpMethod.Delete, $"/api/v2/nodes/{nodeId}");
-        Assert.AreEqual(HttpStatusCode.NoContent, delete.StatusCode);
-
-        var missing = await host.SendAsync(HttpMethod.Get, $"/api/v2/nodes/{nodeId}");
+        var missing = await host.SendAsync(HttpMethod.Get, "/api/v2/nodes/missing-node");
         Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
-    }
 
+        var create = await host.SendAsync(HttpMethod.Post, "/api/v2/nodes", new { address = "http://127.0.0.1:1" });
+        Assert.AreEqual(HttpStatusCode.MethodNotAllowed, create.StatusCode);
+        var delete = await host.SendAsync(HttpMethod.Delete, $"/api/v2/nodes/{nodeId}");
+        Assert.AreEqual(HttpStatusCode.MethodNotAllowed, delete.StatusCode);
+    }
     [TestMethod]
     public async Task ServiceInstances_ShouldSupportRegistrationHeartbeatFilteringAndDeletion()
     {

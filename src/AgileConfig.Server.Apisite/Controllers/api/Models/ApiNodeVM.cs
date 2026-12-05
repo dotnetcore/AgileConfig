@@ -1,46 +1,45 @@
 ﻿using System;
-using AgileConfig.Server.Apisite.Models;
-using AgileConfig.Server.Data.Entity;
 
 namespace AgileConfig.Server.Apisite.Controllers.api.Models;
 
 public class ApiNodeVM
 {
     /// <summary>
-    ///     Node address.
+    ///     Node id.
+    /// </summary>
+    public string Id { get; set; }
+
+    /// <summary>
+    ///     <c>management</c> or <c>service</c>.
+    /// </summary>
+    public string Role { get; set; }
+
+    /// <summary>
+    ///     Address a service node connected from; null for the management node.
     /// </summary>
     public string Address { get; set; }
 
     /// <summary>
-    ///     Remarks.
+    ///     Configuration snapshot version the node serves.
     /// </summary>
-    public string Remark { get; set; }
+    public string SnapshotVersion { get; set; }
 
     /// <summary>
-    ///     Node status.
+    ///     Number of configuration clients connected to the node.
     /// </summary>
-    public NodeStatus Status { get; set; }
+    public int ClientCount { get; set; }
+
+    public DateTimeOffset? ConnectedAt { get; set; }
 
     /// <summary>
-    ///     Time of the last echo response.
+    ///     Last message received from a service node over the node channel.
     /// </summary>
-    public DateTime? LastEchoTime { get; set; }
-}
+    public DateTimeOffset? LastHeartbeatAt { get; set; }
 
-public static class ApiNodeVMExtension
-{
-    public static ServerNodeVM ToServerNodeVM(this ApiNodeVM node)
-    {
-        if (node == null) return null;
+    /// <summary>
+    ///     Last report of a service node's snapshot version and client count.
+    /// </summary>
+    public DateTimeOffset? LastReportAt { get; set; }
 
-        var vm = new ServerNodeVM
-        {
-            Address = node.Address,
-            Remark = node.Remark,
-            LastEchoTime = node.LastEchoTime,
-            Status = node.Status
-        };
-
-        return vm;
-    }
+    public bool Online { get; set; }
 }

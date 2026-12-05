@@ -235,7 +235,6 @@ export default {
   'pages.configs.select_at_least_one_env': '请至少勾选一个环境',
   'pages.configs.syncing': '正在同步',
   'pages.configs.sync_success': '同步成功！',
-  'pages.home.add_now': '马上添加',
   'pages.configs.rollback_warning': '注意：本操作会清空当前所有待发布的配置项',
   'pages.configs.sync_failed': '同步失败',
   'pages.configs.sync_from_to': '将当前 {env} 环境的配置同步到：',
@@ -333,8 +332,6 @@ export default {
   'pages.role.permissions.CONFIG_DELETE': '配置删除',
   'pages.role.permissions.CONFIG_PUBLISH': '配置发布',
   'pages.role.permissions.CONFIG_OFFLINE': '配置下线',
-  'pages.role.permissions.NODE_ADD': '节点新增',
-  'pages.role.permissions.NODE_DELETE': '节点删除',
   'pages.role.permissions.CLIENT_READ': '客户端查看',
   'pages.role.permissions.CLIENT_DISCONNECT': '客户端断开',
   'pages.role.permissions.CLIENT_REFRESH': '客户端刷新',
@@ -374,8 +371,6 @@ export default {
   'pages.node.confirm_delete': '确定删除节点',
 
   // Home Page
-  'pages.home.empty_node_confirm': '节点列表为空，是否添加当前节点',
-  'pages.home.to_node_list': '到节点列表？',
   'pages.home.summary.apps': '应用数',
   'pages.home.summary.configs': '配置项数',
   'pages.home.summary.nodes': '节点数',
@@ -412,24 +407,27 @@ export default {
   'pages.services.alarmUrl.placeholder': '请输入告警URL',
 
   // Node Management
-  'pages.nodes.title': '节点管理',
-  'pages.nodes.address': '地址',
-  'pages.nodes.remark': '备注',
+  'pages.nodes.title': '节点',
+  'pages.nodes.address': '来源地址',
   'pages.nodes.status': '状态',
   'pages.nodes.statusOffline': '离线',
   'pages.nodes.statusOnline': '在线',
-  'pages.nodes.lastEchoTime': '最后响应时间',
-  'pages.nodes.createTime': '创建时间',
   'pages.nodes.operation': '操作',
-  'pages.nodes.delete': '删除',
-  'pages.nodes.new': '新建节点',
-  'pages.nodes.confirmDelete': '删除节点',
-  'pages.nodes.confirmDeleteContent': '确定要删除这个节点吗？',
   'pages.nodes.reloadAll': '全部重载',
-  'pages.nodes.reloadAllContent': '通知所有客户端重新加载配置？',
-  'pages.nodes.addressRequired': '地址必填',
-  'pages.nodes.addressPlaceholder': '请输入节点地址',
-  'pages.nodes.remarkPlaceholder': '请输入备注',
+  'pages.nodes.reloadAllContent': '通知所有节点上的所有客户端重新加载配置？',
+  'pages.nodes.tooltip': '管理节点和已连接的服务节点。服务节点连接到管理节点后出现在列表中，断开后自动移除。',
+  'pages.nodes.role': '角色',
+  'pages.nodes.roleManagement': '管理节点',
+  'pages.nodes.roleService': '服务节点',
+  'pages.nodes.id': '节点标识',
+  'pages.nodes.snapshotVersion': '快照版本',
+  'pages.nodes.clientCount': '客户端数',
+  'pages.nodes.clientCountTooltip': '服务节点定期上报，可能有延迟',
+  'pages.nodes.connectedAt': '连接时间',
+  'pages.nodes.lastHeartbeatAt': '最后心跳时间',
+  'pages.nodes.lastReportAt': '最后上报时间',
+  'pages.nodes.reload': '刷新客户端',
+  'pages.nodes.reloadContent': '通知该节点上的所有客户端重新加载配置？',
 
   // Text Editor
   'pages.configs.textEditor.title': '按 TEXT 视图编辑',
@@ -446,7 +444,6 @@ export default {
   'pages.configs.import_fail': '导入失败请重试！',
 
   // Home Page
-  'pages.home.consoleNode': '控制台节点',
   'pages.home.recentVisit': '最近访问',
 
 };

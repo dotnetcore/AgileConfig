@@ -13,7 +13,6 @@ public static class ServiceCollectionExt
 
         sc.AddScoped<ISystemInitializationService, SystemInitializationService>();
 
-        sc.AddScoped<IRemoteServerNodeProxy, RemoteServerNodeProxy>();
         sc.AddScoped<IEventHandlerRegister, EventHandlerRegister>();
         sc.AddScoped<IServiceHealthCheckService, ServiceHealthCheckService>();
         sc.AddSingleton<ServiceHealthCheckRecovery>();
@@ -21,7 +20,6 @@ public static class ServiceCollectionExt
 
         sc.AddScoped<IAppService, AppService>();
         sc.AddScoped<IConfigService, ConfigService>();
-        sc.AddScoped<IServerNodeService, ServerNodeService>();
         sc.AddScoped<ISettingService, SettingService>();
         sc.AddScoped<ISysLogService, SysLogService>();
         sc.AddScoped<IAppBasicAuthService, AppBasicAuthService>();

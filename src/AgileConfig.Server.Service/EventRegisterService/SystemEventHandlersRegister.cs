@@ -25,8 +25,6 @@ public class SystemEventHandlersRegister(ITinyEventBus tinyEventBus) : IEventHan
         tinyEventBus.Register<DisContectClientEventHandler>();
         tinyEventBus.Register<RegisterAServiceEventHandler>();
         tinyEventBus.Register<UnRegisterAServiceEventHandler>();
-        tinyEventBus.Register<AddNodeEventHandler>();
-        tinyEventBus.Register<DeleteNodeEventHandler>();
         tinyEventBus.Register<AddUserEventHandler>();
         tinyEventBus.Register<EditUserEventHandler>();
         tinyEventBus.Register<DeleteUserEventHandler>();

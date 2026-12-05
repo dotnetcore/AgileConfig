@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using AgileConfig.Server.Application;
 using AgileConfig.Server.Data.Entity;
-using Microsoft.AspNetCore.WebUtilities;
 using Newtonsoft.Json;
 
 namespace AgileConfig.Server.Apisite.Controllers.api.v2.Models;
@@ -57,30 +57,21 @@ internal static class V2MappingExtensions
         };
     }
 
-    public static NodeResource ToV2Resource(this ServerNode node)
+    public static NodeResource ToV2Resource(this NodeInfo node)
     {
         return new NodeResource
         {
-            Id = WebEncoders.Base64UrlEncode(System.Text.Encoding.UTF8.GetBytes(node.Id)),
-            Address = node.Id,
-            Remark = node.Remark,
-            Status = node.Status.ToString(),
-            LastEchoAt = node.LastEchoTime
+            Id = node.Id,
+            Role = node.Role,
+            Address = node.Address,
+            SnapshotVersion = node.SnapshotVersion,
+            ClientCount = node.ClientCount,
+            ConnectedAt = node.ConnectedAt,
+            LastHeartbeatAt = node.LastHeartbeatAt,
+            LastReportAt = node.LastReportAt,
+            Online = node.Online
         };
     }
-
-    public static string DecodeNodeId(string id)
-    {
-        try
-        {
-            return System.Text.Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(id));
-        }
-        catch (FormatException)
-        {
-            return null;
-        }
-    }
-
     public static ServiceInstanceResource ToV2Resource(this ServiceInfo instance)
     {
         var metadata = new List<string>();

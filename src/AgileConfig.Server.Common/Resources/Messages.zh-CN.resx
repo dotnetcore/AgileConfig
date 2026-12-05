@@ -100,12 +100,6 @@
   <data name="TeamMaxLength" xml:space="preserve">
     <value>团队长度不能超过50个字符</value>
   </data>
-  <data name="NodeAddressRequired" xml:space="preserve">
-    <value>节点地址不能为空</value>
-  </data>
-  <data name="NodeAddressMaxLength" xml:space="preserve">
-    <value>节点地址长度不能超过100个字符</value>
-  </data>
   <data name="RemarkMaxLength" xml:space="preserve">
     <value>备注长度不能超过50个字符</value>
   </data>
@@ -169,15 +163,6 @@
   <data name="ConfigurationCenter" xml:space="preserve">
     <value>配置中心</value>
   </data>
-  <data name="NotifyNodeAllClients" xml:space="preserve">
-    <value>通知节点[{0}]所有客户端：[{1}][{2}] 响应：{3}</value>
-  </data>
-  <data name="NotifyNodeAppClients" xml:space="preserve">
-    <value>通知节点[{0}]应用[{1}]客户端：[{2}][{3}] 响应：{4}</value>
-  </data>
-  <data name="NotifyNodeSpecificClient" xml:space="preserve">
-    <value>通知节点[{0}]客户端[{1}]：[{2}][{3}] 响应：{4}</value>
-  </data>
   <data name="Success" xml:space="preserve">
     <value>成功</value>
   </data>
@@ -233,12 +218,6 @@
   </data>
   <data name="ConfigBatchCancelled" xml:space="preserve">
     <value>{0}批量取消编辑配置[Env：{1}]</value>
-  </data>
-  <data name="NodeAdded" xml:space="preserve">
-    <value>用户：{0}新增节点：{1}</value>
-  </data>
-  <data name="NodeDeleted" xml:space="preserve">
-    <value>用户：{0}删除节点：{1}</value>
   </data>
   <data name="UserAdded" xml:space="preserve">
     <value>用户：{0}新增用户：{1}成功</value>
@@ -372,20 +351,20 @@
   </data>
 
   <!-- Server Node Messages -->
-  <data name="NodeAlreadyExists" xml:space="preserve">
-    <value>节点已存在，请重新输入。</value>
-  </data>
-  <data name="AddNodeFailed" xml:space="preserve">
-    <value>添加节点失败，请查看错误日志</value>
-  </data>
-  <data name="DemoModeNoNodeDelete" xml:space="preserve">
-    <value>演示模式请勿删除节点</value>
-  </data>
   <data name="NodeNotFound" xml:space="preserve">
     <value>未找到对应的节点。</value>
   </data>
-  <data name="DeleteNodeFailed" xml:space="preserve">
-    <value>删除节点失败，请查看错误日志</value>
+  <data name="ClientNotFound" xml:space="preserve">
+    <value>?????????????????</value>
+  </data>
+  <data name="NodeUnavailable" xml:space="preserve">
+    <value>??????</value>
+  </data>
+  <data name="NodeRequestTimedOut" xml:space="preserve">
+    <value>???????</value>
+  </data>
+  <data name="NodeOperationFailed" xml:space="preserve">
+    <value>?????????</value>
   </data>
 
   <!-- Service Messages -->

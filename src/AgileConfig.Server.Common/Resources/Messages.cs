@@ -36,8 +36,6 @@ public static class Messages
     public static string PasswordRequired => GetString(nameof(PasswordRequired));
     public static string PasswordMaxLength => GetString(nameof(PasswordMaxLength));
     public static string TeamMaxLength => GetString(nameof(TeamMaxLength));
-    public static string NodeAddressRequired => GetString(nameof(NodeAddressRequired));
-    public static string NodeAddressMaxLength => GetString(nameof(NodeAddressMaxLength));
     public static string RemarkMaxLength => GetString(nameof(RemarkMaxLength));
     public static string ServiceIdRequired => GetString(nameof(ServiceIdRequired));
     public static string ServiceIdMaxLength => GetString(nameof(ServiceIdMaxLength));
@@ -114,11 +112,11 @@ public static class Messages
     public static string DemoModeNoClientDisconnect => GetString(nameof(DemoModeNoClientDisconnect));
 
     // Server Node Messages
-    public static string NodeAlreadyExists => GetString(nameof(NodeAlreadyExists));
-    public static string AddNodeFailed => GetString(nameof(AddNodeFailed));
-    public static string DemoModeNoNodeDelete => GetString(nameof(DemoModeNoNodeDelete));
     public static string NodeNotFound => GetString(nameof(NodeNotFound));
-    public static string DeleteNodeFailed => GetString(nameof(DeleteNodeFailed));
+    public static string ClientNotFound => GetString(nameof(ClientNotFound));
+    public static string NodeUnavailable => GetString(nameof(NodeUnavailable));
+    public static string NodeRequestTimedOut => GetString(nameof(NodeRequestTimedOut));
+    public static string NodeOperationFailed => GetString(nameof(NodeOperationFailed));
 
     // Service Messages
     public static string ServiceAlreadyExists => GetString(nameof(ServiceAlreadyExists));
@@ -183,22 +181,6 @@ public static class Messages
     public static string ConfigImportDuplicateKey(string key)
     {
         return GetString(nameof(ConfigImportDuplicateKey), key);
-    }
-
-    public static string NotifyNodeAllClients(string node, string action1, string action2, string response)
-    {
-        return GetString(nameof(NotifyNodeAllClients), node, action1, action2, response);
-    }
-
-    public static string NotifyNodeAppClients(string node, string app, string action1, string action2, string response)
-    {
-        return GetString(nameof(NotifyNodeAppClients), node, app, action1, action2, response);
-    }
-
-    public static string NotifyNodeSpecificClient(string node, string client, string action1, string action2,
-        string response)
-    {
-        return GetString(nameof(NotifyNodeSpecificClient), node, client, action1, action2, response);
     }
 
     // Event log messages.
@@ -275,16 +257,6 @@ public static class Messages
     public static string ConfigBatchCancelled(string user, string env)
     {
         return GetString(nameof(ConfigBatchCancelled), user, env);
-    }
-
-    public static string NodeAdded(string user, string node)
-    {
-        return GetString(nameof(NodeAdded), user, node);
-    }
-
-    public static string NodeDeleted(string user, string node)
-    {
-        return GetString(nameof(NodeDeleted), user, node);
     }
 
     public static string UserAdded(string admin, string user)
