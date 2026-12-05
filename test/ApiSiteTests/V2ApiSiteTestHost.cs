@@ -40,10 +40,8 @@ internal sealed class V2ApiSiteTestHost : IDisposable
         var settings = new Dictionary<string, string>
         {
             ["urls"] = "http://127.0.0.1:0",
-            ["adminConsole"] = "true",
             ["saPassword"] = "1",
             ["defaultApp"] = "",
-            ["cluster"] = "false",
             ["preview_mode"] = previewMode.ToString(),
             ["alwaysTrustSsl"] = "false",
             ["serviceHealthCheckInterval"] = "60",

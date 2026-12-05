@@ -90,18 +90,18 @@ AgileConfig的架构比较简单，主要是分3块：
 ### 客户端
 客户端程序是使用netstandard2.0开发的一个类库，方便.net core程序接入，nuget搜 agileconfig.client 就可以安装。可以在启动客户端的时候配置多个节点的地址，客户端会随机挑选一个进行连接，连接成功后会维持一个websocket长连接。如果连接的节点发生故障导致连接中断，客户端会继续随机一个节点进行连接，直到连接成功。
 ### 节点、管理程序
-节点是使用asp.net core开发的一个服务。为了部署简单，直接把管理程序跟节点服务合二为一了。任何一个节点都可以在启动的时候配置环境变量开启管理程序功能。
+节点是使用asp.net core开发的一个服务，分为两种角色：没有配置 `node:upstream` 的是管理节点，连接数据库，同时提供管理程序、服务注册中心和客户端配置读取；配置了 `node:upstream` 的是服务节点，不连接数据库，从管理节点同步配置快照，只为客户端提供配置读取。详见下文的[管理节点与服务节点](#管理节点与服务节点)。
 ### 数据库
 使用数据库来存储数据，目前支持 `Sqlserver`, `Mysql`, `Sqlite`, `PostgreSql`, `Oracle` 五种关系型数据库以及 `mongodb` 非关系型数据库。最新版本已经切换为Freesql为数据访问组件。Freesql对多数据库的支持更加强劲，特别是对国产数据库的支持。但是因为没有国产数据库的测试环境，本项目并未支持，如果有需要我可是开分支尝试支持，但是测试工作就要靠用户啦。
 ### 关于高可用
-AgileConfig的节点都是无状态的，所以可以横向部署多个节点来防止单点故障。在客户端配置多个节点地址后，客户端会随机连接至某个节点。
+服务节点不连接数据库，可以横向部署多个来防止单点故障。在客户端配置多个节点地址后，客户端会随机连接至某个节点。
 | 问题 | 影响 | 说明 |   
 | ---- | ---- | ---- |   
-| 控制台下线 | 无法维护配置，客户端无影响 | 因为控制台跟节点是共存的，所以某个控制台下线一般来说同样意味着一个节点的下线 |   
-| 某个节点下线 | 客户端重连至其他节点 | 无任何影响 |    
+| 管理节点下线 | 无法维护配置，客户端无影响 | 连接在管理节点上的客户端重连至其他节点；服务节点继续用最后一次同步的快照提供读取，管理节点恢复后自动同步 |   
+| 某个服务节点下线 | 客户端重连至其他节点 | 无任何影响 |    
 | 所有节点下线 | 客户端从内存读取配置 | 启动的客户端会从内存读取配置，未启动的客户端会再尝试连接到节点多次失败后，尝试从本地文件缓存读取配置，保证应用可以启动 |    
    
-多节点主要解决应用节点故障，数据库仍然是共同依赖。生产环境应同时配置数据库自身的高可用、备份和故障切换。
+数据库只由管理节点访问，数据库或管理节点不可用时不能发布配置。生产环境应同时配置数据库自身的高可用、备份和故障切换。
 
 #### 数据库故障与恢复
 
@@ -117,7 +117,7 @@ AgileConfig的节点都是无状态的，所以可以横向部署多个节点来
 | `databaseResilience:breakSeconds` | `10` | 熔断等待秒数，必须大于 0 |
 | `serviceHealthCheckRecoveryGraceSeconds` | `60` | 启动和恢复后暂停心跳过期处理的秒数，必须大于 0 |
 | `node:snapshotDir` | `data/snapshot` | 配置快照目录，相对路径相对于程序的工作目录 |
-| `node:syncIntervalSeconds` | `30` | 快照与数据库核对的间隔秒数，必须大于 0 |
+| `node:syncIntervalSeconds` | `30` | 快照核对间隔秒数：管理节点与数据库核对，服务节点与管理节点核对，必须大于 0 |
 
 Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行的数据库调用仍受数据库驱动的连接/命令超时控制，请合理设置连接串中的超时。
 
@@ -129,6 +129,26 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 - 数据库不可用期间不能发布配置，管理接口和服务注册接口返回 `503`。
 - `GET /health/ready` 在快照已加载时返回 `200`，可用于就绪探测。
 - 快照目录以明文保存已发布的配置和应用密钥，应按数据库文件同等级别保护。容器部署时请把它挂载到持久卷，否则容器重建后要等数据库可用才能提供读取。
+
+#### 管理节点与服务节点
+
+- **管理节点**：没有配置 `node:upstream` 的节点。连接数据库，提供管理界面、管理接口和服务注册中心，同时为客户端提供配置。管理界面总是开启，`adminConsole` 配置项已删除；`cluster` 配置项和节点启动时自行登记地址的功能也已删除。
+- **服务节点**：配置了 `node:upstream` 的节点，不需要任何数据库配置。它从管理节点同步配置快照，只为配置客户端提供服务：WebSocket 连接 `/ws`、`GET /api/config/app/{appId}`、`GET /api/v2/applications/{appId}/environments/{env}/published-configurations`，以及 `/health/live`、`/health/ready`。管理界面和其他管理接口返回 `404`；服务注册接口（`/api/registercenter/*`、`/api/v2/service-instances*`）返回 `501`，WebSocket 上的服务注册消息收到错误响应、连接保持。服务注册请连接管理节点。
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `node:upstream` | 空 | 管理节点的 http/https 地址。配置后本节点是服务节点 |
+| `node:token` | 空 | 管理节点与服务节点共用的同步令牌。服务节点必须配置；管理节点没有配置时不提供同步接口 |
+| `node:snapshotMaxStaleSeconds` | `0` | 仅服务节点。快照超过该秒数没有和管理节点确认时，客户端读取和 `GET /health/ready` 返回 `503`；`0` 表示不限制 |
+
+同步过程：
+
+- 管理节点配置了 `node:token` 后提供同步接口 `GET /nodesync/snapshot` 和 WebSocket 通道 `/nodesync/ws`，请求头 `X-AgileConfig-Node-Token` 与令牌不一致时返回 `401`。
+- 服务节点启动时先加载快照目录中的快照，再从管理节点下载最新快照。新快照先写入快照目录再替换内存中的快照，然后通知配置有变化的客户端重新加载。
+- 服务节点与管理节点保持一条 WebSocket 通道，管理节点的快照变化后立即通知服务节点同步。通道之外，服务节点每隔 `node:syncIntervalSeconds` 秒核对一次，失败后按退避间隔重试。
+- 管理节点不可用时，服务节点继续用最后一次同步的快照提供读取，重启后从快照目录恢复。配置了 `node:snapshotMaxStaleSeconds` 时，超时后停止提供读取，与管理节点重新同步后自动恢复。
+- 服务节点拿到第一份快照之前，`GET /health/ready` 和客户端读取返回 `503`。
+- 节点列表页面暂时保留，仍用于管理管理节点自身。服务节点不提供 `/home/echo`、`/report/*`、`/RemoteOP/*`，不要添加到节点列表。
 ## 部署服务端
 ## 初始化数据库
 用户只需要手工建一个空库，所有的表在第一次启动的时候都会自动生成。目前支持sqlserver，mysql，sqlite, PostgreSql，Oracle，MongoDB 六种数据库。
@@ -146,21 +166,31 @@ mongodb = mongodb
 sudo docker run \
 --name agile_config \
 -e TZ=Asia/Shanghai \
--e adminConsole=true \
 -e db__provider=sqlite \
 -e db__conn="Data Source=agile_config.db" \
 -p 5000:5000 \
 #-v /your_host_dir:/app/db \
 -d kklldog/agile_config:latest
 ```
-通过docker建立一个agile_config实例，其中有3个环境变量需要配置:    
-1. adminConsole 配置程序是否为管理控制台。如果为true则启用控制台功能，访问该实例会出现管理界面。
-2. db__provider 配置程序的数据库类型。目前程序支持：sqlserver，mysql，sqlite, PostgreSql，Oracle，MongoDB 六种数据库。
-3. db__conn 配置数据库连接串    
+通过docker建立一个agile_config实例（管理节点），其中有2个环境变量需要配置:    
+1. db__provider 配置程序的数据库类型。目前程序支持：sqlserver，mysql，sqlite, PostgreSql，Oracle，MongoDB 六种数据库。
+2. db__conn 配置数据库连接串    
+
+运行服务节点时不需要数据库配置，只需要管理节点地址和同步令牌，管理节点也要配置同一个 `node__token`：
+``` shell
+sudo docker run \
+--name agile_config_node1 \
+-e TZ=Asia/Shanghai \
+-e node__upstream=http://192.168.0.115:5000 \
+-e node__token=your-node-token \
+-p 5001:5000 \
+#-v /your_host_dir/snapshot:/app/data/snapshot \
+-d kklldog/agile_config:latest
+```
    
 > 💥注意：如果通过IIS或者别的方式部署，请自行从主页上的[releases](https://github.com/dotnetcore/AgileConfig/releases)页面下载最新的部署包。如果自己使用源码编译，请先编译react-ui-antd项目把dist内的产物复制到apisite项目的wwwroot/ui目录下。调试的时候需要复制到bin目录下。
 
-使用 docker-compose 运行多节点集群, 环境变量 cluster=true 会尝试获取容器的 IP ，主动注册到节点列表：   
+使用 docker-compose 运行一个管理节点和两个服务节点：   
 ```
 version: '3'
 services:
@@ -174,8 +204,7 @@ services:
       - /etc/localtime:/etc/localtime
     environment:
       - TZ=Asia/Shanghai
-      - adminConsole=true
-      - cluster=true
+      - node__token=your-node-token
       - db__provider=mysql
       - db__conn= database=configcenter;data source=192.168.0.115;User Id=root;password=mdsd;port=3306
   agile_config_node1:
@@ -188,9 +217,8 @@ services:
       - /etc/localtime:/etc/localtime
     environment:
       - TZ=Asia/Shanghai
-      - cluster=true
-      - db__provider=mysql
-      - db__conn= database=configcenter;data source=192.168.0.115;User Id=root;password=mdsd;port=3306
+      - node__upstream=http://agile_config_admin:5000
+      - node__token=your-node-token
     depends_on:
       - agile_config_admin
   agile_config_node2:
@@ -203,9 +231,8 @@ services:
       - /etc/localtime:/etc/localtime
     environment:
       - TZ=Asia/Shanghai
-      - cluster=true
-      - db__provider=mysql
-      - db__conn= database=configcenter;data source=192.168.0.115;User Id=root;password=mdsd;port=3306
+      - node__upstream=http://agile_config_admin:5000
+      - node__token=your-node-token
     depends_on:
       - agile_config_admin
 networks:
@@ -238,7 +265,6 @@ sudo docker run \
   --restart=always \
   --name agile_config \
   -e TZ=Asia/Shanghai \
-  -e adminConsole=true \
   -e db__provider=mongodb \
   -e db__conn="mongodb://root:password@mdb1.example.com:27017,mdb2.example.com:27017,mdb3.example.com:27017/AgileConfig?replicaSet=rs0&authSource=admin&tls=true" \
   -e db__tls__caFile=/certs/ca.crt \
@@ -271,8 +297,7 @@ sudo docker run \
 第一次运行程序需要初始化超级管理员密码，超管用户名固定为 admin    
 ![](https://static.xbaby.xyz/%E5%BE%AE%E4%BF%A1%E6%88%AA%E5%9B%BE_20220821020958.png)
 ### 节点
-AgileConfig支持多节点部署，所有的节点都是平行的。为了简化部署，AgileConfig并没有单独的控制台程序，请直接使用任意一个节点作为控制台。当环境变量adminConsole=true时，该节点同时兼备数据节点跟控制台功能。为了控制台能够管理节点，所以需要在控制台配置节点的信息。
-> 💥注意：即使是作为控制台的数据节点同样需要添加到管理程序，以便管理它。
+AgileConfig的管理界面总是由管理节点提供，不需要再通过 adminConsole 开启。节点列表页面暂时保留，为了在控制台管理管理节点自身，需要把它添加到节点列表。服务节点通过 `node:upstream` 自动从管理节点同步，不要添加到节点列表，见[管理节点与服务节点](#管理节点与服务节点)。
     
 ![](https://static.xbaby.xyz/QQ%E6%88%AA%E5%9B%BE20220821021055.png)
 ### 应用

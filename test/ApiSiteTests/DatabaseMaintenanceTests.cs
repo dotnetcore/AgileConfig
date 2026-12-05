@@ -38,8 +38,6 @@ public class DatabaseMaintenanceTests
         _originalEnvironments = ISettingService.EnvironmentList;
         Global.Config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>
         {
-            ["adminConsole"] = "true",
-            ["cluster"] = "false",
             ["serviceUnhealthInterval"] = "60",
             ["serviceHealthCheckRecoveryGraceSeconds"] = "60",
             ["removeServiceInterval"] = "120"

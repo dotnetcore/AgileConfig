@@ -70,7 +70,7 @@ API:
 A .net client to read configurations from server node .
 
 ### node
-Node is just a .net core app . Client connect to the node in real time over websocket . Any node can be an admin console to manage configurations.
+Node is just a .net core app . Client connect to the node in real time over websocket . A node without `node:upstream` is the management node: it uses the database and hosts the admin console. A node with `node:upstream` is a service node: it needs no database and only serves configuration clients from a snapshot synced from the management node. See the [English guide](README_EN.md#management-node-and-service-nodes) and [Chinese guide](README_CN.md#管理节点与服务节点).
 ### database
 AgileConfig support most popular databases.    
 
@@ -90,7 +90,6 @@ mongodb = Mongodb
 sudo docker run \
 --name agile_config \
 -e TZ=Asia/Shanghai \
--e adminConsole=true \
 -e db__provider=sqlite \
 -e db__conn="Data Source=agile_config.db" \
 -p 5000:5000 \

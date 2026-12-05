@@ -14,11 +14,11 @@ AgileConfig is a lightweight, distributed configuration center for .NET (compara
 - Run one test project: `dotnet test test/AgileConfig.Server.ServiceTests/AgileConfig.Server.ServiceTests.csproj`
 - Test framework is **MSTest** (with Moq for mocking). `AgileConfig.Server.ServiceTests` uses **Testcontainers** (MongoDB/MySQL/PostgreSQL) for integration tests, which requires Docker to be running locally.
 - Admin UI frontend (Ant Design Pro / UmiJS, in `src/AgileConfig.Server.UI/react-ui-antd`): `npm install && npm run build`; `npm test` for frontend tests.
-- Run the server directly: `dotnet run --project src/AgileConfig.Server.Apisite`, or via Docker: `docker run -e adminConsole=true -e db__provider=sqlite -e db__conn="Data Source=agile_config.db" -p 5000:5000 kklldog/agile_config:latest`.
+- Run the server directly: `dotnet run --project src/AgileConfig.Server.Apisite`, or via Docker: `docker run -e db__provider=sqlite -e db__conn="Data Source=agile_config.db" -p 5000:5000 kklldog/agile_config:latest`.
 
 ## Architecture
 
-This is a client-server config center. A "node" is one running instance of `AgileConfig.Server.Apisite`; any node can double as the admin console (`adminConsole=true`), and nodes cluster together (`cluster=true`) by auto-discovering and proxying each other (`RemoteServerProxyController`, `ServerNodeController`).
+This is a client-server config center. A "node" is one running instance of `AgileConfig.Server.Apisite`, in one of two roles chosen in `Startup.cs`. A node without `node:upstream` is the **management node**: it owns the database, always hosts the admin console, the management API and the service registry, and also serves clients. A node with `node:upstream` (plus `node:token`) is a **service node**: it has no database, syncs the configuration snapshot from the management node (`NodeSync/` — `NodeSyncClient` on the service node; `NodeSyncMiddleware` serving `/nodesync/snapshot` and the `/nodesync/ws` notification channel via `NodeSyncHub` on the management node) and only serves configuration clients; other controllers are excluded and registry endpoints return 501. The older node list (`ServerNodeController`, `RemoteServerNodeProxy`, `/RemoteOP`) still exists on the management node.
 
 **Communication**: clients talk to a node over **WebSocket** for real-time config push (`src/AgileConfig.Server.Apisite/Websocket/` — `WebsocketHandlerMiddleware.cs`, `WebsocketCollection.cs`, `MessageHandlers/`), with message contracts defined in the shared `Agile.Config.Protocol` project. Config fetch/management also goes over REST (`Controllers/api/` for the client-facing API; top-level `Controllers/` for admin/management endpoints).
 
@@ -28,6 +28,6 @@ This is a client-server config center. A "node" is one running instance of `Agil
 
 **Admin UI**: a separate React + Ant Design Pro (UmiJS) app under `src/AgileConfig.Server.UI/react-ui-antd`, served by the Apisite host through `UIExtension/ReactUIMiddleware.cs`. It is not an MSBuild project and is not part of `AgileConfig.sln` — build/test it independently with npm.
 
-Key runtime config (`src/AgileConfig.Server.Apisite/appsettings.json`): `urls`, `adminConsole`, `cluster`, `saPassword`, `defaultApp`, `pathBase`, `preview_mode`, `db:provider`/`db:conn`, `JwtSetting:*`, `SSO:OIDC:*`, `otlp:*`. Logging is configured via `nlog.config`.
+Key runtime config (`src/AgileConfig.Server.Apisite/appsettings.json`): `urls`, `saPassword`, `defaultApp`, `pathBase`, `preview_mode`, `node:*` (role, sync and snapshot), `db:provider`/`db:conn`, `JwtSetting:*`, `SSO:OIDC:*`, `otlp:*`. Logging is configured via `nlog.config`.
 
 Note: `src/AgileConfig.Server.SyncPlugin*` directories exist on disk but contain only stale build output and are not referenced by the solution — treat them as dead code, not an active plugin system.

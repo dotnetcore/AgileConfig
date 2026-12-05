@@ -6,17 +6,16 @@ using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AgileConfig.Server.Apisite.Controllers.api.v2;
 
 public sealed class V2EnvironmentFilterAttribute : IAsyncActionFilter
 {
-    private readonly ISettingService _settingService;
     private readonly INodeSnapshotStore _snapshotStore;
 
-    public V2EnvironmentFilterAttribute(ISettingService settingService, INodeSnapshotStore snapshotStore)
+    public V2EnvironmentFilterAttribute(INodeSnapshotStore snapshotStore)
     {
-        _settingService = settingService;
         _snapshotStore = snapshotStore;
     }
 
@@ -25,7 +24,10 @@ public sealed class V2EnvironmentFilterAttribute : IAsyncActionFilter
         context.ActionArguments.TryGetValue("environment", out var value);
         var environment = value as string;
         // The snapshot carries the environment list, so client requests are validated without the database.
-        var environments = _snapshotStore.Current?.Environments ?? await _settingService.GetEnvironmentList();
+        // Only the management node can fall back to the settings, because service nodes have no database.
+        var environments = _snapshotStore.Current?.Environments ??
+                           await context.HttpContext.RequestServices.GetRequiredService<ISettingService>()
+                               .GetEnvironmentList();
         var configuredEnvironment = environments
             .FirstOrDefault(x => string.Equals(x, environment, StringComparison.OrdinalIgnoreCase));
 

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using AgileConfig.Server.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -32,8 +31,6 @@ public class ReactUiMiddleware
         if (Directory.Exists(projectUiPath)) _uiDirectory = projectUiPath;
 #endif
     }
-
-    private bool IsAdminConsoleMode => "true".Equals(Global.Config["adminConsole"], StringComparison.OrdinalIgnoreCase);
 
     private static bool ShouldHandleUiRequest(HttpContext context)
     {
@@ -109,13 +106,6 @@ public class ReactUiMiddleware
         }
         else
         {
-            if (!IsAdminConsoleMode)
-            {
-                context.Response.StatusCode = 200;
-                await context.Response.WriteAsync("This node is not an admin console node .");
-                return;
-            }
-
             if (!File.Exists(filePath))
             {
                 context.Response.StatusCode = 404;

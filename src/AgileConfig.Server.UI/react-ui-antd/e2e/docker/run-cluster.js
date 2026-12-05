@@ -22,6 +22,21 @@ async function waitFor(url, timeoutMs = 120_000) {
   throw new Error(`Timed out waiting for ${url}.`);
 }
 
+async function connect(url, headers, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const socket = new WebSocket(url, { headers });
+    try {
+      await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+      return socket;
+    } catch (error) {
+      // The service node rejects the application until it has synced a snapshot that contains it.
+      if (Date.now() >= deadline) throw error;
+      await delay(1_000);
+    }
+  }
+}
+
 async function json(url, options) {
   const response = await fetch(url, options);
   if (!response.ok) throw new Error(`${options?.method ?? 'GET'} ${url} failed with ${response.status}.`);
@@ -32,7 +47,7 @@ async function main() {
   compose(['up', '--build', '--detach']);
   try {
     await waitFor(`${adminUrl}/home/echo`);
-    await waitFor(`${nodeUrl}/home/echo`);
+    await waitFor(`${nodeUrl}/health/ready`);
 
     const login = await json(`${adminUrl}/admin/jwt/login`, {
       method: 'POST',
@@ -51,15 +66,12 @@ async function main() {
     });
     if (!app.success) throw new Error(`Application creation failed: ${app.message ?? 'unknown error'}.`);
 
-    const socket = new WebSocket(`${nodeUrl.replace('http', 'ws')}/ws?client_name=e2e-cluster`, {
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${appId}:${secret}`).toString('base64')}`,
-        appid: appId,
-        env: 'DEV',
-        'client-v': '1.8.0',
-      },
+    const socket = await connect(`${nodeUrl.replace('http', 'ws')}/ws?client_name=e2e-cluster`, {
+      Authorization: `Basic ${Buffer.from(`${appId}:${secret}`).toString('base64')}`,
+      appid: appId,
+      env: 'DEV',
+      'client-v': '1.8.0',
     });
-    await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
 
     try {
       const config = await json(`${adminUrl}/config/add?env=DEV`, {
@@ -86,7 +98,7 @@ async function main() {
         headers: { Authorization: `Basic ${Buffer.from(`${appId}:${secret}`).toString('base64')}` },
       });
       if (!published.some((item) => item.key === 'cluster.reload' && item.value === 'ok')) {
-        throw new Error('Published configuration was not available from node2.');
+        throw new Error('Published configuration was not available from the service node.');
       }
     } finally {
       socket.close();
