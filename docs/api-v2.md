@@ -1,7 +1,7 @@
 # AgileConfig REST API v2
 
 API v2 is available below `/api/v2`. It is additive: the existing `/api/*` endpoints remain available and keep
-their original contracts.
+their original contracts, except that 2.0.0 removed adding and deleting nodes from both versions.
 
 ## Authentication
 
@@ -33,10 +33,8 @@ other applications are left out of `GET /api/v2/applications`, and requests that
 | `POST` | `/api/v2/applications/{applicationId}/environments/{environment}/releases` | Publish pending changes |
 | `GET` | `/api/v2/applications/{applicationId}/environments/{environment}/releases/{releaseId}` | Get a release |
 | `POST` | `/api/v2/applications/{applicationId}/environments/{environment}/releases/rollbacks` | Roll back to a release |
-| `GET` | `/api/v2/nodes` | List cluster nodes |
-| `POST` | `/api/v2/nodes` | Add a cluster node |
-| `GET` | `/api/v2/nodes/{nodeId}` | Get a cluster node |
-| `DELETE` | `/api/v2/nodes/{nodeId}` | Delete a cluster node |
+| `GET` | `/api/v2/nodes` | List the management node and the connected service nodes |
+| `GET` | `/api/v2/nodes/{nodeId}` | Get a node |
 | `GET` | `/api/v2/service-instances?status={Healthy\|Unhealthy}` | List or filter service instances |
 | `POST` | `/api/v2/service-instances` | Register or refresh a service instance |
 | `GET` | `/api/v2/service-instances/{serviceInstanceId}` | Get a service instance |
@@ -44,6 +42,12 @@ other applications are left out of `GET /api/v2/applications`, and requests that
 | `PUT` | `/api/v2/service-instances/{serviceInstanceId}/heartbeat` | Record a heartbeat |
 
 Node IDs are opaque URL-safe values returned by the API. Clients should not construct them from node addresses.
+Nodes are read-only: service nodes appear while they are connected to the management node and cannot be added or
+removed through the API.
+
+All endpoints above are served by the management node. A service node (a node with `node:upstream`) only serves
+`published-configurations`; the `service-instances` endpoints return `501 Not Implemented` there and the other
+endpoints return `404 Not Found`.
 
 ## HTTP semantics
 

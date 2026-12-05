@@ -69,6 +69,9 @@ public class ServiceNodeIntegrationTests
             _snapshotDirectory);
         await WaitUntilReadyAsync(node);
         Assert.AreEqual(ManagementSnapshot(management).Version, node.Snapshot.Version);
+        await AssertStatusAsync(node, true);
+        await WaitUntilAsync(() => node.Services.GetRequiredService<NodeSnapshotSyncState>().LastSucceeded == true,
+            "the sync was recorded");
         await AssertClientsAreServedAsync(node.Client, "value-1", firstRelease);
         using var wrongSecret = await GetAsync(node.Client, V1Path, "wrong");
         Assert.AreEqual(HttpStatusCode.Forbidden, wrongSecret.StatusCode);
@@ -138,6 +141,9 @@ public class ServiceNodeIntegrationTests
             management = null;
             // Several periodic checks fail meanwhile.
             await Task.Delay(TimeSpan.FromSeconds(2));
+            await WaitUntilAsync(
+                () => node.Services.GetRequiredService<NodeSnapshotSyncState>().LastSucceeded == false,
+                "the failed syncs were recorded");
 
             using var ready = await node.Client.GetAsync("/health/ready");
             Assert.AreEqual(HttpStatusCode.OK, ready.StatusCode);
@@ -223,6 +229,7 @@ public class ServiceNodeIntegrationTests
 
         using var ready = await node.Client.GetAsync("/health/ready");
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+        await AssertStatusAsync(node, false);
         using var read = await GetAsync(node.Client, V1Path);
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, read.StatusCode);
         Assert.IsNull(node.Snapshot);
@@ -363,6 +370,17 @@ public class ServiceNodeIntegrationTests
         request.Headers.Add(NodeSyncOptions.TokenHeader, token);
         if (etag != null) request.Headers.TryAddWithoutValidation("If-None-Match", etag);
         return await management.Client.SendAsync(request);
+    }
+
+    private static async Task AssertStatusAsync(ServiceNodeTestHost node, bool snapshotReady)
+    {
+        using var response = await node.Client.GetAsync("/health/status");
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        using var status = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.AreEqual("service", status.RootElement.GetProperty("role").GetString());
+        // A service node has no database.
+        Assert.AreEqual(System.Text.Json.JsonValueKind.Null, status.RootElement.GetProperty("database").ValueKind);
+        Assert.AreEqual(snapshotReady, status.RootElement.GetProperty("snapshotReady").GetBoolean());
     }
 
     private static async Task WaitUntilReadyAsync(ServiceNodeTestHost node)

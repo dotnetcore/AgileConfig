@@ -62,6 +62,22 @@ API:
 [restful api](https://github.com/kklldog/AgileConfig/wiki/Restful-API)
 ## Release notes
 [GitHub Releases](https://github.com/dotnetcore/AgileConfig/releases)
+
+### 2.0.0 breaking changes
+
+2.0.0 is a new major version. **There is no upgrade or migration path from 1.x**: deploy 2.0.0 as a new installation.
+
+| Removed in 2.0.0 | Replaced by |
+| --- | --- |
+| Several nodes connected to the same database (`adminConsole=false` nodes) | One management node with the database, plus service nodes without a database (`node:upstream`) |
+| The `adminConsole` and `cluster` settings, and nodes registering their own address at startup | The role is decided by `node:upstream`; the admin console is always on the management node |
+| Adding and removing nodes by hand: console, `POST`/`DELETE /api/node`, `POST`/`DELETE /api/v2/nodes`, the node add/delete permissions, the `agc_server_node` table | A read-only node list of the management node and the service nodes connected to it |
+| The `/RemoteOP/*` endpoints and the HTTP calls between nodes | The authenticated node channel `/nodesync/ws` |
+| Reading configuration from the database for clients, with short-lived caches | The configuration snapshot (see below) |
+| The service registry on every node | The service registry on the management node only; service nodes answer `501` |
+
+Configuration clients and their protocol are unchanged, including old clients.
+
 ## architecture
 ![](https://s1.ax1x.com/2020/06/29/NRz1gO.png)
 ### client
@@ -94,18 +110,19 @@ A node keeps the published configuration, the enabled applications and their sec
 #### Management node and service nodes
 
 - **Management node**: a node without `node:upstream`. It uses the database and hosts the admin console, the management API and the service registry, and it also serves configuration clients. The admin console is always enabled: the `adminConsole` setting is removed, and so are the `cluster` setting and the self-registration of nodes at startup.
-- **Service node**: a node with `node:upstream`. It needs no database settings. It syncs the configuration snapshot from the management node and only serves configuration clients: the WebSocket connection `/ws`, `GET /api/config/app/{appId}`, `GET /api/v2/applications/{appId}/environments/{env}/published-configurations`, `/health/live` and `/health/ready`. The admin console and the other management endpoints return `404`. Service registry endpoints (`/api/registercenter/*`, `/api/v2/service-instances*`) return `501`, and service registry messages over WebSocket get an error response while the connection stays open. Register services with the management node.
+- **Service node**: a node with `node:upstream`. It needs no database settings. It syncs the configuration snapshot from the management node and only serves configuration clients: the WebSocket connection `/ws`, `GET /api/config/app/{appId}`, `GET /api/v2/applications/{appId}/environments/{env}/published-configurations`, `/health/live`, `/health/ready` and `/health/status`. The admin console and the other management endpoints return `404`. Service registry endpoints (`/api/registercenter/*`, `/api/v2/service-instances*`) return `501`, and service registry messages over WebSocket get an error response while the connection stays open. Register services with the management node.
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `node:upstream` | empty | http/https address of the management node. When set, this node is a service node |
 | `node:token` | empty | Sync token shared by the management node and its service nodes. Required on a service node; without it the management node does not expose the sync endpoints |
+| `node:snapshotDir` | `data/snapshot` | Snapshot directory, relative to the working directory (`/app/data/snapshot` in the Docker image). Also holds the `node-id` file |
 | `node:syncIntervalSeconds` | `30` | Snapshot check interval in seconds: against the database on the management node, against the management node on a service node. Must be positive |
 | `node:snapshotMaxStaleSeconds` | `0` | Service node only. When the snapshot was not confirmed with the management node for longer than this, client reads and `GET /health/ready` return `503`. `0` means no limit |
 
 How a service node syncs:
 
-- With `node:token` set, the management node exposes `GET /nodesync/snapshot` and the WebSocket channel `/nodesync/ws`. A request whose `X-AgileConfig-Node-Token` header does not match the token gets `401`.
+- With `node:token` set, the management node exposes `GET /nodesync/snapshot` and the WebSocket channel `/nodesync/ws`. A request whose `X-AgileConfig-Node-Token` header does not match the token gets `401`. Use a long random token, and use `https://` for `node:upstream` (HTTPS in Kestrel or a reverse proxy) whenever service nodes reach the management node over an untrusted network: the token and the snapshot travel over this connection.
 - On startup a service node loads the snapshot from its snapshot directory, then downloads the latest snapshot from the management node. A new snapshot is written to the snapshot directory before it replaces the one in memory; clients whose configuration changed are then told to reload.
 - The service node keeps a WebSocket channel to the management node, which tells it to sync as soon as its snapshot changes. Independently of the channel the service node checks every `node:syncIntervalSeconds` seconds and retries failures with backoff.
 - While the management node is unavailable, a service node keeps serving the last synced snapshot, also after a restart. With `node:snapshotMaxStaleSeconds` set it stops serving once that time has passed, and resumes after it has synced with the management node again.
@@ -113,6 +130,39 @@ How a service node syncs:
 - The node page of the admin console is a read-only list of the management node and the service nodes currently connected over `/nodesync/ws`: role, node id, source address, snapshot version, client count, connection time, and last heartbeat and report times. A service node disappears from the list when it disconnects; nodes cannot be added or removed by hand. The node id is kept in the `node-id` file in the snapshot directory.
 - A service node reports its snapshot version and client count when it connects, after each sync and every `node:syncIntervalSeconds` seconds, so counts in the list may lag slightly.
 - The clients page lists the clients of service nodes and sends reload and offline actions to them over the node channel; clients of the management node are handled in process. If the target node is not connected or does not answer, the action fails at once.
+
+#### Behavior during outages
+
+| Unavailable | Configuration clients | Admin console and management API | Service registry |
+| --- | --- | --- | --- |
+| Database | Every node keeps serving its snapshot, also after a restart as long as the snapshot directory is kept | `503`; nothing can be published; the console shows a read-only banner | `503` |
+| Management node | Service nodes keep serving their last snapshot, also after their own restart as long as the snapshot directory is kept. With `node:snapshotMaxStaleSeconds` set they stop (`503`) once that time has passed | Unavailable | Unavailable |
+| A service node | Clients reconnect to another node from their node list | Not affected | Not affected |
+
+The management node and its database remain the single point for writes, not for reads. Changes published while a service node cannot reach the management node, including changed application secrets and disabled applications, take effect on that node only after it syncs again; `node:snapshotMaxStaleSeconds` limits how long it may serve an older snapshot.
+
+#### Health checks, status and metrics
+
+| Endpoint | Result |
+| --- | --- |
+| `GET /health/live` | Always `200 ok` while the process runs. Never checks the database or the management node. Use it for liveness probes |
+| `GET /health/ready` | `200 ok` when a snapshot is loaded and, on a service node, not older than `node:snapshotMaxStaleSeconds`; otherwise `503` with `Retry-After`. Use it for readiness probes and load balancers |
+| `GET /health/status` | JSON such as `{"role":"management","database":"unavailable","snapshotReady":true}`. `role` is `management` or `service`; `database` is `available`, `initializing` or `unavailable` on the management node and `null` on a service node. Anonymous, reports states only and never touches the database |
+
+The admin console reads `/health/status` every 15 seconds, and at once after a request fails with `503`. While the database is initializing or unavailable it shows a banner: configurations cannot be changed or published, and whether clients are still served from the snapshot. The banner disappears by itself once the management node has reached the database again: its periodic snapshot check (every `node:syncIntervalSeconds` seconds, retried at most 30 seconds apart after a failure) or any successful management request is enough.
+
+With `otlp:metrics:endpoint` set, the meter `AgileConfigMeter` also exports these snapshot gauges:
+
+| Metric | Value |
+| --- | --- |
+| `SnapshotInfo` | Always `1`; the `version` tag is the snapshot version this node serves (the version is a hash, so it is a tag rather than a value) |
+| `SnapshotGeneratedTime` | When that snapshot was generated, Unix seconds |
+| `SnapshotLastSyncTime` | When the node last finished updating its snapshot, Unix seconds: a sync from the management node on a service node, a build from the database on the management node |
+| `SnapshotLastSyncSuccess` | `1` when that last attempt succeeded, `0` when it failed |
+| `SnapshotLastSuccessfulSyncTime` | When the snapshot was last updated or confirmed successfully, Unix seconds. On a service node it survives restarts |
+
+Snapshot switches, sync failures, an expired `node:snapshotMaxStaleSeconds` and its recovery are logged with the snapshot version and times as structured properties.
+
 dbprovider :   
 sqlserver = SqlServer   
 mysql = MySql   
@@ -123,31 +173,38 @@ mongodb = Mongodb
 
 ## ✅️How to use ? 
 ### run node on docker
+The smallest deployment is a single management node:
 ``` shell
 sudo docker run \
 --name agile_config \
 -e TZ=Asia/Shanghai \
 -e db__provider=sqlite \
--e db__conn="Data Source=agile_config.db" \
+-e db__conn="Data Source=/app/db/agile_config.db" \
 -p 5000:5000 \
 -v /etc/localtime:/etc/localtime \
-#-v /your_host_dir:/app/db \
+-v /your_host_dir/db:/app/db \
+-v /your_host_dir/snapshot:/app/data/snapshot \
 -d kklldog/agile_config:latest
 ```
 
-After the docker instance has successfully started you can visit http://localhost:5000 . 
+After the docker instance has successfully started you can visit http://localhost:5000 . The snapshot volume lets the node serve clients after a restart even while the database is unavailable; it contains configuration in plain text, so protect it like the database.
 
-A service node needs no database settings, only the address of the management node and the sync token. Set the same `node__token` on the management node as well:
+To scale out or keep serving while the management node is down, add service nodes. A service node needs no database settings, only the address of the management node and the sync token. Set the same `node__token` on the management node as well, and register services with the management node:
 ``` shell
 sudo docker run \
 --name agile_config_node1 \
 -e TZ=Asia/Shanghai \
--e node__upstream=http://192.168.0.115:5000 \
--e node__token=your-node-token \
+-e node__upstream=http://<management-node-host>:5000 \
+-e node__token=<the same long random token> \
 -p 5001:5000 \
-#-v /your_host_dir/snapshot:/app/data/snapshot \
+-v /your_host_dir/node1-snapshot:/app/data/snapshot \
 -d kklldog/agile_config:latest
 ```
+
+List all nodes in the clients' node setting. Complete samples:
+
+- [docker-compose.yml](docker-compose.yml): a management node with MySQL and two service nodes, snapshot volumes and `/health/ready` health checks. Set `MYSQL_ROOT_PASSWORD`, `AGILECONFIG_SA_PASSWORD` and `AGILECONFIG_NODE_TOKEN` (for example in a `.env` file) and run `docker compose up -d`.
+- [deploy/k8s](deploy/k8s/README.md): Kubernetes manifests with the token in a Secret, liveness and readiness probes, a PVC for the management node and the choice between `emptyDir` and persistent volumes for service nodes.
 
 #### Connect to MongoDB with a private CA (self-signed certificate)
 

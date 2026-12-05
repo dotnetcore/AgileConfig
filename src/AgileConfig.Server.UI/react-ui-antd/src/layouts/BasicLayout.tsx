@@ -21,6 +21,7 @@ import { Result, Button } from 'antd';
 import { getCategories } from '@/utils/authority';
 import Authorized from '@/utils/Authorized';
 import RightContent from '@/components/GlobalHeader/RightContent';
+import DatabaseStatusBanner from '@/components/DatabaseStatusBanner';
 import type { ConnectState } from '@/models/connect';
 import { getMatchMenu } from '@umijs/route-utils';
 import logo from '../assets/logo.svg';
@@ -208,6 +209,7 @@ const BasicLayout: React.FC<BasicLayoutProps> = (props) => {
         return menuData || [];
       }}
     >
+      <DatabaseStatusBanner />
       <Authorized authority={authorized!.authority} noMatch={noMatch}>
         {children ?? <Outlet />}
       </Authorized>

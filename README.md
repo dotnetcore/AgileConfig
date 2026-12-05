@@ -64,13 +64,49 @@ API:
 [restful api](https://github.com/dotnetcore/AgileConfig/wiki/Restful-API)
 ## Release notes
 [GitHub Releases](https://github.com/dotnetcore/AgileConfig/releases)
+
+### 2.0.0 breaking changes
+
+2.0.0 is a new major version. **There is no upgrade or migration path from 1.x**: deploy 2.0.0 as a new installation.
+
+| Removed in 2.0.0 | Replaced by |
+| --- | --- |
+| Several nodes connected to the same database (`adminConsole=false` nodes) | One management node with the database, plus service nodes without a database (`node:upstream`) |
+| The `adminConsole` and `cluster` settings, and nodes registering their own address at startup | The role is decided by `node:upstream`; the admin console is always on the management node |
+| Adding and removing nodes by hand: console, `POST`/`DELETE /api/node`, `POST`/`DELETE /api/v2/nodes`, the node add/delete permissions, the `agc_server_node` table | A read-only node list of the management node and the service nodes connected to it |
+| The `/RemoteOP/*` endpoints and the HTTP calls between nodes | The authenticated node channel `/nodesync/ws` |
+| Reading configuration from the database for clients, with short-lived caches | The configuration snapshot |
+| The service registry on every node | The service registry on the management node only; service nodes answer `501` |
+
+Configuration clients and their protocol are unchanged, including old clients.
+
 ## architecture
 ![](https://s1.ax1x.com/2020/06/29/NRz1gO.png)
 ### client
 A .net client to read configurations from server node .
 
 ### node
-Node is just a .net core app . Client connect to the node in real time over websocket . A node without `node:upstream` is the management node: it uses the database and hosts the admin console. A node with `node:upstream` is a service node: it needs no database and only serves configuration clients from a snapshot synced from the management node. See the [English guide](README_EN.md#management-node-and-service-nodes) and [Chinese guide](README_CN.md#管理节点与服务节点).
+Node is just a .net core app . Client connect to the node in real time over websocket . There are two roles:
+
+| Role | How | Database | Serves |
+| --- | --- | --- | --- |
+| Management node | no `node:upstream` | yes, the only node that uses it | admin console, management API, service registry, configuration clients |
+| Service node | `node:upstream` and `node:token` | no | configuration clients only, from a snapshot synced from the management node |
+
+| Setting | Nodes | Default | Description |
+| --- | --- | --- | --- |
+| `node:upstream` | service | empty | http/https address of the management node; makes the node a service node |
+| `node:token` | both | empty | Token shared by the management node and its service nodes. Without it the management node does not expose the sync endpoints |
+| `node:snapshotDir` | both | `data/snapshot` | Snapshot directory (`/app/data/snapshot` in Docker), also holds the `node-id` file |
+| `node:syncIntervalSeconds` | both | `30` | Snapshot check interval: against the database, or against the management node |
+| `node:snapshotMaxStaleSeconds` | service | `0` (no limit) | How long a service node may serve a snapshot it could not confirm with the management node |
+
+- Every node serves clients from its configuration snapshot, in memory and in `node:snapshotDir`. When the database is unavailable, clients keep reading the last published configuration but nothing can be published, and the admin console shows a read-only banner. When the management node is unavailable, service nodes keep serving, also after their own restart.
+- The snapshot directory holds published configuration and application secrets **in plain text**. Protect it like the database files, and mount it on a persistent volume in containers.
+- `GET /health/live` reports that the process runs, `GET /health/ready` that a usable snapshot is loaded, `GET /health/status` the role and database state.
+- The service registry is available on the management node only.
+
+Details: [English guide](README_EN.md#management-node-and-service-nodes), [behavior during outages](README_EN.md#behavior-during-outages), [health checks, status and metrics](README_EN.md#health-checks-status-and-metrics), [Chinese guide](README_CN.md#管理节点与服务节点).
 ### database
 AgileConfig support most popular databases.    
 
@@ -86,19 +122,35 @@ mongodb = Mongodb
 ## ✅️How to use ? 
 🎥[See video](https://www.bilibili.com/video/BV1FwqeYcEy9/?vd_source=767c7a8e20240041358ff961ab0cb9e5)
 ### run node on docker
+The smallest deployment is a single management node:
 ``` shell
 sudo docker run \
 --name agile_config \
 -e TZ=Asia/Shanghai \
 -e db__provider=sqlite \
--e db__conn="Data Source=agile_config.db" \
+-e db__conn="Data Source=/app/db/agile_config.db" \
 -p 5000:5000 \
 -v /etc/localtime:/etc/localtime \
-#-v /your_host_dir:/app/db \
+-v /your_host_dir/db:/app/db \
+-v /your_host_dir/snapshot:/app/data/snapshot \
 -d kklldog/agile_config:latest
 ```
 
 After the docker instance has successfully started you can visit http://localhost:5000 . 
+
+To scale out, add service nodes with `node__upstream` and the same `node__token` as the management node:
+``` shell
+sudo docker run \
+--name agile_config_node1 \
+-e TZ=Asia/Shanghai \
+-e node__upstream=http://<management-node-host>:5000 \
+-e node__token=<the same long random token> \
+-p 5001:5000 \
+-v /your_host_dir/node1-snapshot:/app/data/snapshot \
+-d kklldog/agile_config:latest
+```
+
+Complete samples: [docker-compose.yml](docker-compose.yml) (a management node with MySQL and two service nodes) and [Kubernetes manifests](deploy/k8s/README.md).
 
 #### Connect to MongoDB with a private CA (self-signed certificate)
 

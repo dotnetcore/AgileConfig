@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: agileconfig
+# The Secret "agileconfig" is not part of this kustomization: create it first (see README.md).
+resources:
+  - management.yaml
+  - service-node.yaml
+images:
+  - name: kklldog/agile_config
+    newTag: latest

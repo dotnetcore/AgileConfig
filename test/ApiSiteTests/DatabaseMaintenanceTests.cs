@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AgileConfig.Server.Apisite;
@@ -137,19 +139,27 @@ public class DatabaseMaintenanceTests
         Assert.AreEqual(HttpStatusCode.OK, live.StatusCode);
         using var initializing = await host.Client.GetAsync("/api/v2/applications");
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, initializing.StatusCode);
+        var status = await GetStatusAsync(host);
+        Assert.AreEqual("initializing", status.GetProperty("database").GetString());
+        Assert.IsFalse(status.GetProperty("snapshotReady").GetBoolean());
         Volatile.Write(ref databaseAvailable, 1);
         await host.Services.GetRequiredService<InitializationState>().Ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var ready = await host.Client.GetAsync("/api/v2/applications");
         Assert.AreEqual(HttpStatusCode.OK, ready.StatusCode);
+        Assert.AreEqual("available", (await GetStatusAsync(host)).GetProperty("database").GetString());
 
         var circuit = host.Services.GetRequiredService<DatabaseCircuitRegistry>().Get();
         for (var i = 0; i < 3; i++)
             Assert.Throws<DatabaseUnavailableException>(() => circuit.Execute<int>(() => throw new TimeoutException()));
         using var unavailable = await host.Client.GetAsync("/api/v2/applications");
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+        Assert.AreEqual("unavailable", (await GetStatusAsync(host)).GetProperty("database").GetString());
         time.Advance(TimeSpan.FromSeconds(10));
         using var recovered = await host.Client.GetAsync("/api/v2/applications");
         Assert.AreEqual(HttpStatusCode.OK, recovered.StatusCode);
+        status = await GetStatusAsync(host);
+        Assert.AreEqual("available", status.GetProperty("database").GetString());
+        Assert.AreEqual("management", status.GetProperty("role").GetString());
         using var unauthorized = await host.SendAsync(HttpMethod.Get, "/api/v2/applications",
             authorization: V2ApiSiteTestHost.BasicAuthentication("admin", "wrong-password"));
         Assert.AreEqual(HttpStatusCode.Forbidden, unauthorized.StatusCode);
@@ -273,6 +283,20 @@ public class DatabaseMaintenanceTests
     {
         Id = id, HeartBeatMode = "client", Status = ServiceStatus.Healthy, LastHeartBeat = heartbeat
     };
+
+    /// <summary>
+    ///     Reads /health/status anonymously; it reports states only.
+    /// </summary>
+    internal static async Task<JsonElement> GetStatusAsync(V2ApiSiteTestHost host)
+    {
+        using var client = host.Server.CreateClient();
+        using var response = await client.GetAsync("/health/status");
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        var status = await V2ApiSiteTestHost.ReadJsonAsync(response);
+        CollectionAssert.AreEquivalent(new[] { "role", "database", "snapshotReady" },
+            status.EnumerateObject().Select(x => x.Name).ToArray());
+        return status;
+    }
 
     private sealed class FastRetryTimeProvider : TimeProvider
     {

@@ -5,6 +5,7 @@ import type { ConnectProps } from '@umijs/max';
 import { Link, Outlet, SelectLang, useIntl, connect, FormattedMessage } from '@umijs/max';
 import React from 'react';
 import type { ConnectState } from '@/models/connect';
+import DatabaseStatusBanner from '@/components/DatabaseStatusBanner';
 import styles from './UserLayout.less';
 import LayoutFooter from './compos/LayoutFooter';
 
@@ -46,6 +47,7 @@ const UserLayout: React.FC<UserLayoutProps> = (props) => {
       </Helmet>
 
       <div className={styles.container}>
+        <DatabaseStatusBanner />
         <div className={styles.lang}>
           <SelectLang  />
         </div>

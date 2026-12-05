@@ -80,10 +80,17 @@ public sealed class NodeSyncStatus(
     public void Confirmed()
     {
         var now = timeProvider.GetUtcNow();
+        bool wasStale;
         lock (_lock)
         {
             _lastConfirmed = now;
+            wasStale = _staleLogged;
+            _staleLogged = false;
         }
+
+        if (wasStale)
+            logger.LogInformation(
+                "The configuration snapshot was confirmed with the management node again; client reads are served.");
 
         try
         {

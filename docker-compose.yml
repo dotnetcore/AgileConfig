@@ -1,54 +1,92 @@
-version: '3'
+# AgileConfig 2.0 sample: one management node and two service nodes.
+#
+# - admin (management node): owns the database, hosts the console (http://localhost:15000/ui),
+#   the management API and the service registry, and serves configuration clients.
+# - node1 / node2 (service nodes): no database. They sync the configuration snapshot from the
+#   management node and only serve configuration clients. Clients can use any node.
+#
+# Set the secrets before starting, e.g. in a .env file next to this file (do not commit it):
+#   MYSQL_ROOT_PASSWORD=...        # MySQL root password, also used by the management node
+#   AGILECONFIG_SA_PASSWORD=...    # password of the console super administrator "admin"
+#   AGILECONFIG_NODE_TOKEN=...     # long random secret shared by the management node and its service nodes
+#   AGILECONFIG_IMAGE=...          # optional, defaults to kklldog/agile_config:latest; the roles need 2.0.0 or later
+# then run: docker compose up -d
+#
+# Each node keeps its configuration snapshot in a volume mounted at /app/data/snapshot.
+# The snapshot holds published configuration in plain text: protect those volumes like the database.
+
+x-ready-check: &ready-check
+  # The image has no curl, so bash reads the status line of GET /health/ready.
+  test:
+    - CMD
+    - bash
+    - -c
+    - 'exec 3<>/dev/tcp/127.0.0.1/5000 && printf "GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 && head -n 1 <&3 | grep -q " 200 "'
+  interval: 10s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+
+x-service-node: &service-node
+  image: ${AGILECONFIG_IMAGE:-kklldog/agile_config:latest}
+  restart: unless-stopped
+  environment:
+    node__upstream: http://admin:5000/
+    node__token: ${AGILECONFIG_NODE_TOKEN:?set AGILECONFIG_NODE_TOKEN}
+  healthcheck: *ready-check
+  depends_on:
+    # A service node keeps retrying until the management node answers; it becomes ready once it has a snapshot.
+    admin:
+      condition: service_started
+
 services:
-  agile_config_admin:
-    image: "kklldog/agile_config:latest"
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: agileconfig
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  admin:
+    image: ${AGILECONFIG_IMAGE:-kklldog/agile_config:latest}
+    restart: unless-stopped
     ports:
       - "15000:5000"
-    networks:
-      - net0
-    security_opt:
-      - seccomp=unconfined
-    volumes:
-      - /etc/localtime:/etc/localtime
     environment:
-      - TZ=Asia/Shanghai
-      - adminConsole=true
-      - cluster=true
-      - db:provider=mysql
-      - db:conn= database=configcenter;data source=192.168.0.125;User Id=root;password=1;port=13306
-  agile_config_node1:
-    image: "kklldog/agile_config:latest"
+      db__provider: mysql
+      db__conn: "database=agileconfig;data source=mysql;User Id=root;password=${MYSQL_ROOT_PASSWORD};port=3306"
+      saPassword: ${AGILECONFIG_SA_PASSWORD:?set AGILECONFIG_SA_PASSWORD}
+      node__token: ${AGILECONFIG_NODE_TOKEN:?set AGILECONFIG_NODE_TOKEN}
+    volumes:
+      - admin-snapshot:/app/data/snapshot
+    healthcheck: *ready-check
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  node1:
+    <<: *service-node
     ports:
       - "15001:5000"
-    networks:
-      - net0
-    security_opt:
-      - seccomp=unconfined
     volumes:
-      - /etc/localtime:/etc/localtime
-    environment:
-      - TZ=Asia/Shanghai
-      - cluster=true
-      - db:provider=mysql
-      - db:conn= database=configcenter;data source=192.168.0.125;User Id=root;password=1;port=13306
-    depends_on:
-      - agile_config_admin
-  agile_config_node2:
-    image: "kklldog/agile_config:latest"
+      - node1-snapshot:/app/data/snapshot
+
+  node2:
+    <<: *service-node
     ports:
       - "15002:5000"
-    networks:
-      - net0
-    security_opt:
-      - seccomp=unconfined
     volumes:
-      - /etc/localtime:/etc/localtime
-    environment:
-      - TZ=Asia/Shanghai
-      - cluster=true
-      - db:provider=mysql
-      - db:conn= database=configcenter;data source=192.168.0.125;User Id=root;password=1;port=13306
-    depends_on:
-      - agile_config_admin
-networks:
-  net0:
+      - node2-snapshot:/app/data/snapshot
+
+volumes:
+  mysql-data:
+  admin-snapshot:
+  node1-snapshot:
+  node2-snapshot:

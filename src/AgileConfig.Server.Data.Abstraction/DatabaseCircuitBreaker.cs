@@ -32,6 +32,15 @@ public sealed class DatabaseCircuitBreaker(
         get { lock (_gate) return _failureVersion; }
     }
 
+    /// <summary>
+    ///     True from the moment the circuit opens until a call succeeds again, including while a recovery probe is
+    ///     awaited or running.
+    /// </summary>
+    public bool IsOpen
+    {
+        get { lock (_gate) return _retryAt.HasValue; }
+    }
+
     public void ThrowIfOpen()
     {
         lock (_gate)

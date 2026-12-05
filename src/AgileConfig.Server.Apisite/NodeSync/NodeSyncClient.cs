@@ -23,6 +23,7 @@ public sealed class NodeSyncClient(
     INodeSnapshotStore store,
     NodeSnapshotFileStore files,
     NodeSyncStatus status,
+    NodeSnapshotSyncState syncState,
     IWebsocketCollection clients,
     TimeProvider timeProvider,
     ILogger<NodeSyncClient> logger) : BackgroundService
@@ -70,7 +71,7 @@ public sealed class NodeSyncClient(
             using var response = await transport.SendAsync(request, timeout.Token);
             if (response.StatusCode == HttpStatusCode.NotModified)
             {
-                status.Confirmed();
+                Confirmed();
                 return;
             }
 
@@ -89,17 +90,22 @@ public sealed class NodeSyncClient(
                 await response.Content.ReadAsByteArrayAsync(timeout.Token));
             if (snapshot.Version == store.Current?.Version)
             {
-                status.Confirmed();
+                Confirmed();
                 return;
             }
 
             // Saved first: a node that cannot keep the snapshot on disk would lose it on restart.
             files.Save(snapshot);
             var changed = store.Swap(snapshot);
-            status.Confirmed();
+            Confirmed();
             NodeSnapshotFiles.ReloadClients(clients, changed);
             logger.LogInformation("Synced configuration snapshot {Version} generated at {GeneratedAt}.",
                 snapshot.Version, snapshot.GeneratedAt);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            syncState.Failed();
+            throw;
         }
         finally
         {
@@ -107,6 +113,12 @@ public sealed class NodeSyncClient(
         }
 
         await ReportAsync(cancellationToken);
+    }
+
+    private void Confirmed()
+    {
+        status.Confirmed();
+        syncState.Succeeded();
     }
 
     private async Task PollAsync(CancellationToken stoppingToken)

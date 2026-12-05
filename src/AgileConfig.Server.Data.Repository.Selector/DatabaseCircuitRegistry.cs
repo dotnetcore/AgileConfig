@@ -39,6 +39,11 @@ public sealed class DatabaseCircuitRegistry
                 _failureThreshold, _breakDuration));
     }
 
+    /// <summary>
+    ///     True while the circuit of any database in use, including per-environment ones, is open.
+    /// </summary>
+    public bool IsAnyOpen => _circuits.Values.Any(x => x.IsOpen);
+
     public static bool IsConnectivityFailure(Exception exception)
     {
         if (exception is DatabaseUnavailableException or OperationCanceledException) return false;

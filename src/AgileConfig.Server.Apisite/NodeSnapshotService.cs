@@ -23,7 +23,8 @@ public sealed class NodeSnapshotRefresher(
     NodeSnapshotFileStore files,
     IWebsocketCollection clients,
     ILogger<NodeSnapshotRefresher> logger,
-    NodeSyncHub hub = null) : INodeSnapshotRefresher
+    NodeSyncHub hub = null,
+    NodeSnapshotSyncState syncState = null) : INodeSnapshotRefresher
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HashSet<NodeSnapshotEntryKey> _pending = [];
@@ -75,6 +76,12 @@ public sealed class NodeSnapshotRefresher(
             }
 
             Apply(snapshot);
+            syncState?.Succeeded();
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            syncState?.Failed();
+            throw;
         }
         finally
         {
@@ -84,7 +91,8 @@ public sealed class NodeSnapshotRefresher(
 
     private void Apply(NodeSnapshot snapshot)
     {
-        if (store.Current?.Version == snapshot.Version) return;
+        var previous = store.Current?.Version;
+        if (previous == snapshot.Version) return;
 
         try
         {
@@ -99,6 +107,9 @@ public sealed class NodeSnapshotRefresher(
         }
 
         NodeSnapshotFiles.ReloadClients(clients, store.Swap(snapshot));
+        logger.LogInformation(
+            "Switched to configuration snapshot {Version} generated at {GeneratedAt} (previous {PreviousVersion}).",
+            snapshot.Version, snapshot.GeneratedAt, previous ?? "(none)");
         if (hub != null) _ = hub.NotifyAsync(snapshot.Version);
     }
 }
