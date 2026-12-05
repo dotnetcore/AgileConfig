@@ -2,4 +2,14 @@ export default {
   'component.tagSelect.expand': '展开',
   'component.tagSelect.collapse': '收起',
   'component.tagSelect.all': '全部',
+  'component.databaseStatus.unavailable.title': '数据库当前不可用',
+  'component.databaseStatus.unavailable.description':
+    '管理功能暂时不可用，不能修改或发布配置；数据库恢复后会自动恢复。',
+  'component.databaseStatus.initializing.title': '管理节点正在初始化数据库',
+  'component.databaseStatus.initializing.description':
+    '初始化完成前，管理功能暂时不可用，不能修改或发布配置。',
+  'component.databaseStatus.clientReadsServed':
+    '客户端读取不受影响：已发布的配置继续由配置快照提供。',
+  'component.databaseStatus.clientReadsUnavailable':
+    '当前节点还没有可用的配置快照，客户端暂时也无法读取配置。',
 };

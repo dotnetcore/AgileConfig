@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Threading.Tasks;
 using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.Data.Abstraction;
+using AgileConfig.Server.Data.Repository.Selector;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -10,15 +11,16 @@ using Microsoft.Extensions.Logging;
 namespace AgileConfig.Server.Apisite;
 
 /// <summary>
-///     Health endpoints and the availability of client reads and management requests. On a service node there is no
-///     <see cref="InitializationState" />: only snapshot reads are served there.
+///     Health and status endpoints and the availability of client reads and management requests. On a service node
+///     there is no <see cref="InitializationState" />: only snapshot reads are served there.
 /// </summary>
 public sealed class DatabaseAvailabilityMiddleware(
     RequestDelegate next,
     INodeSnapshotStore snapshotStore,
     ILogger<DatabaseAvailabilityMiddleware> logger,
     InitializationState initialization = null,
-    NodeSyncStatus syncStatus = null)
+    NodeSyncStatus syncStatus = null,
+    DatabaseCircuitRegistry circuits = null)
 {
     private static readonly TimeSpan StartupRetryAfter = TimeSpan.FromSeconds(2);
 
@@ -41,6 +43,20 @@ public sealed class DatabaseAvailabilityMiddleware(
                 await Unavailable(context, StaleMessage, StartupRetryAfter);
             else
                 await context.Response.WriteAsync("ok", context.RequestAborted);
+            return;
+        }
+
+        if (HttpMethods.IsGet(context.Request.Method) && context.Request.Path == "/health/status")
+        {
+            // Anonymous and read without touching the database, so the admin console can explain an outage.
+            // Only states are reported: no provider, connection or error details.
+            context.Response.Headers.CacheControl = "no-store";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                role = initialization == null ? "service" : "management",
+                database = DatabaseState(),
+                snapshotReady = snapshotStore.IsReady
+            }, context.RequestAborted);
             return;
         }
 
@@ -81,6 +97,16 @@ public sealed class DatabaseAvailabilityMiddleware(
             logger.LogWarning("Snapshot data unavailable for {Path}; returning HTTP 503.", context.Request.Path);
             await Unavailable(context, exception.Message, StartupRetryAfter);
         }
+    }
+
+    /// <summary>
+    ///     Null on a service node, which has no database.
+    /// </summary>
+    private string DatabaseState()
+    {
+        if (initialization == null) return null;
+        if (!initialization.IsReady) return "initializing";
+        return circuits?.IsAnyOpen == true ? "unavailable" : "available";
     }
 
     internal static bool IsClientRead(HttpRequest request)

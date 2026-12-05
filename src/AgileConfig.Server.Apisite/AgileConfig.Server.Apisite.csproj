@@ -3,11 +3,11 @@
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
-		<AssemblyVersion>1.13.4</AssemblyVersion>
-		<Version>1.13.4</Version>
-		<PackageVersion>1.13.4</PackageVersion>
+		<AssemblyVersion>2.0.0</AssemblyVersion>
+		<Version>2.0.0</Version>
+		<PackageVersion>2.0.0</PackageVersion>
 		<DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
-		<FileVersion>1.13.4</FileVersion>
+		<FileVersion>2.0.0</FileVersion>
 		<Authors>kklldog</Authors>
 		<Company>kklldog</Company>
 	</PropertyGroup>

@@ -1,0 +1,108 @@
+# The management node: the only node with a database. It hosts the console, the management API
+# and the service registry, and serves configuration clients.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agileconfig-management-snapshot
+  labels:
+    app.kubernetes.io/name: agileconfig
+    app.kubernetes.io/component: management
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agileconfig-management
+  labels:
+    app.kubernetes.io/name: agileconfig
+    app.kubernetes.io/component: management
+spec:
+  # Exactly one management node. Recreate never runs an old and a new one side by side,
+  # and lets the ReadWriteOnce volume move to the new pod.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agileconfig
+      app.kubernetes.io/component: management
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agileconfig
+        app.kubernetes.io/component: management
+    spec:
+      containers:
+        - name: agileconfig
+          image: kklldog/agile_config:latest
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            - name: db__provider
+              valueFrom:
+                secretKeyRef:
+                  name: agileconfig
+                  key: db-provider
+            - name: db__conn
+              valueFrom:
+                secretKeyRef:
+                  name: agileconfig
+                  key: db-conn
+            - name: saPassword
+              valueFrom:
+                secretKeyRef:
+                  name: agileconfig
+                  key: sa-password
+            - name: node__token
+              valueFrom:
+                secretKeyRef:
+                  name: agileconfig
+                  key: node-token
+          volumeMounts:
+            # Published configuration in plain text: protect this volume like the database.
+            - name: snapshot
+              mountPath: /app/data/snapshot
+          # The process is up; it does not depend on the database.
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          # A configuration snapshot is loaded, so clients can be served.
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+      volumes:
+        - name: snapshot
+          persistentVolumeClaim:
+            claimName: agileconfig-management-snapshot
+---
+# The console, the management API and the upstream address of the service nodes.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agileconfig-management
+  labels:
+    app.kubernetes.io/name: agileconfig
+    app.kubernetes.io/component: management
+spec:
+  selector:
+    app.kubernetes.io/name: agileconfig
+    app.kubernetes.io/component: management
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http

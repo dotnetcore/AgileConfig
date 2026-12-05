@@ -3,6 +3,7 @@ import { extend, RequestOptionsInit } from 'umi-request';
 import { notification } from 'antd';
 import { getToken } from './authority';
 import { history, getLocale } from '@umijs/max';
+import { SERVICE_UNAVAILABLE_EVENT } from '@/components/DatabaseStatusBanner/notice';
 
 const codeMessage = {
   200: '服务器成功返回请求的数据。',
@@ -29,6 +30,9 @@ const errorHandler = (error: { response: Response }): Response => {
     const errorText = codeMessage[response.status as keyof typeof codeMessage] || response.statusText;
     const { status, url } = response;
 
+    if (status === 503) {
+      window.dispatchEvent(new Event(SERVICE_UNAVAILABLE_EVENT));
+    }
     if (status === 401 || status === 403) {
       if (window.location.pathname !== '/user/login') {
         history.replace({

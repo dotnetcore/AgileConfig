@@ -84,6 +84,7 @@ public class Startup
         services.AddSingleton(sp => new NodeSnapshotFileStore(Path.GetFullPath(
             Configuration["node:snapshotDir"] is { Length: > 0 } directory ? directory : "data/snapshot",
             sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath)));
+        services.AddSingleton<NodeSnapshotSyncState>();
 
         if (nodeOptions.IsServiceNode)
             ConfigureServiceNodeServices(services, nodeOptions);

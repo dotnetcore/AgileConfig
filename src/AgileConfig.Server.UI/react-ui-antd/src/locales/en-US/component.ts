@@ -2,4 +2,14 @@ export default {
   'component.tagSelect.expand': 'Expand',
   'component.tagSelect.collapse': 'Collapse',
   'component.tagSelect.all': 'All',
+  'component.databaseStatus.unavailable.title': 'The database is unavailable',
+  'component.databaseStatus.unavailable.description':
+    'Management is unavailable for now: configurations cannot be changed or published. It recovers automatically when the database is back.',
+  'component.databaseStatus.initializing.title': 'The management node is initializing the database',
+  'component.databaseStatus.initializing.description':
+    'Management is unavailable until initialization completes: configurations cannot be changed or published.',
+  'component.databaseStatus.clientReadsServed':
+    'Client reads are not affected: published configurations are still served from the configuration snapshot.',
+  'component.databaseStatus.clientReadsUnavailable':
+    'This node has no usable configuration snapshot yet, so clients cannot read configurations either.',
 };

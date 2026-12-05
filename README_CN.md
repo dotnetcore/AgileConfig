@@ -61,6 +61,21 @@ Restful API:
    
 ## 版本变更
 [📝 GitHub Releases](https://github.com/dotnetcore/AgileConfig/releases)
+
+### 2.0.0 不兼容变更
+
+2.0.0 是新的大版本，**不提供从 1.x 升级或迁移的路径**，请按全新安装部署 2.0.0。
+
+| 2.0.0 删除的内容 | 替代方式 |
+| --- | --- |
+| 多个节点连接同一个数据库（`adminConsole=false` 的节点） | 一个连接数据库的管理节点，加上不连接数据库的服务节点（`node:upstream`） |
+| `adminConsole`、`cluster` 配置项，以及节点启动时自行登记地址 | 角色由 `node:upstream` 决定，管理界面总在管理节点上 |
+| 手动添加、删除节点：管理界面、`POST`/`DELETE /api/node`、`POST`/`DELETE /api/v2/nodes`、节点增删权限、`agc_server_node` 表 | 只读的节点列表，显示管理节点和已连接的服务节点 |
+| `/RemoteOP/*` 接口和节点之间的 HTTP 调用 | 带令牌认证的节点通道 `/nodesync/ws` |
+| 客户端读取配置时访问数据库，并依赖短时缓存 | 配置快照，见下文 |
+| 每个节点都提供服务注册中心 | 服务注册中心只在管理节点上，服务节点返回 `501` |
+
+配置客户端及其通讯协议不变，老版本客户端仍然可用。
    
 ## 联系作者
 [📧 联系](#联系我)
@@ -97,11 +112,12 @@ AgileConfig的架构比较简单，主要是分3块：
 服务节点不连接数据库，可以横向部署多个来防止单点故障。在客户端配置多个节点地址后，客户端会随机连接至某个节点。
 | 问题 | 影响 | 说明 |   
 | ---- | ---- | ---- |   
-| 管理节点下线 | 无法维护配置，客户端无影响 | 连接在管理节点上的客户端重连至其他节点；服务节点继续用最后一次同步的快照提供读取，管理节点恢复后自动同步 |   
+| 数据库不可用 | 不能修改和发布配置，客户端无影响 | 所有节点继续用快照提供读取，重启后只要快照目录还在也能继续读取；管理接口和服务注册接口返回 `503`，管理界面显示只读提示 |
+| 管理节点下线 | 无法维护配置，服务注册不可用，客户端无影响 | 连接在管理节点上的客户端重连至其他节点；服务节点继续用最后一次同步的快照提供读取，重启后从快照目录恢复，管理节点恢复后自动同步。配置了 `node:snapshotMaxStaleSeconds` 时，超时后服务节点停止提供读取 |
 | 某个服务节点下线 | 客户端重连至其他节点 | 无任何影响 |    
 | 所有节点下线 | 客户端从内存读取配置 | 启动的客户端会从内存读取配置，未启动的客户端会再尝试连接到节点多次失败后，尝试从本地文件缓存读取配置，保证应用可以启动 |    
    
-数据库只由管理节点访问，数据库或管理节点不可用时不能发布配置。生产环境应同时配置数据库自身的高可用、备份和故障切换。
+数据库只由管理节点访问。管理节点和数据库仍是写入、管理和服务注册的单点，但不再是读取的单点；生产环境应同时配置数据库自身的高可用、备份和故障切换。服务节点与管理节点失联期间发布的变更，包括修改应用密钥和禁用应用，要等它重新同步后才在该节点生效，可用 `node:snapshotMaxStaleSeconds` 限制旧快照的使用时间。
 
 #### 数据库故障与恢复
 
@@ -133,7 +149,7 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 #### 管理节点与服务节点
 
 - **管理节点**：没有配置 `node:upstream` 的节点。连接数据库，提供管理界面、管理接口和服务注册中心，同时为客户端提供配置。管理界面总是开启，`adminConsole` 配置项已删除；`cluster` 配置项和节点启动时自行登记地址的功能也已删除。
-- **服务节点**：配置了 `node:upstream` 的节点，不需要任何数据库配置。它从管理节点同步配置快照，只为配置客户端提供服务：WebSocket 连接 `/ws`、`GET /api/config/app/{appId}`、`GET /api/v2/applications/{appId}/environments/{env}/published-configurations`，以及 `/health/live`、`/health/ready`。管理界面和其他管理接口返回 `404`；服务注册接口（`/api/registercenter/*`、`/api/v2/service-instances*`）返回 `501`，WebSocket 上的服务注册消息收到错误响应、连接保持。服务注册请连接管理节点。
+- **服务节点**：配置了 `node:upstream` 的节点，不需要任何数据库配置。它从管理节点同步配置快照，只为配置客户端提供服务：WebSocket 连接 `/ws`、`GET /api/config/app/{appId}`、`GET /api/v2/applications/{appId}/environments/{env}/published-configurations`，以及 `/health/live`、`/health/ready`、`/health/status`。管理界面和其他管理接口返回 `404`；服务注册接口（`/api/registercenter/*`、`/api/v2/service-instances*`）返回 `501`，WebSocket 上的服务注册消息收到错误响应、连接保持。服务注册请连接管理节点。
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -143,7 +159,7 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 
 同步过程：
 
-- 管理节点配置了 `node:token` 后提供同步接口 `GET /nodesync/snapshot` 和 WebSocket 通道 `/nodesync/ws`，请求头 `X-AgileConfig-Node-Token` 与令牌不一致时返回 `401`。
+- 管理节点配置了 `node:token` 后提供同步接口 `GET /nodesync/snapshot` 和 WebSocket 通道 `/nodesync/ws`，请求头 `X-AgileConfig-Node-Token` 与令牌不一致时返回 `401`。令牌请使用足够长的随机值；服务节点经过不可信网络访问管理节点时，`node:upstream` 请使用 `https://`（Kestrel 或反向代理提供 HTTPS），因为令牌和快照都通过这条连接传输。
 - 服务节点启动时先加载快照目录中的快照，再从管理节点下载最新快照。新快照先写入快照目录再替换内存中的快照，然后通知配置有变化的客户端重新加载。
 - 服务节点与管理节点保持一条 WebSocket 通道，管理节点的快照变化后立即通知服务节点同步。通道之外，服务节点每隔 `node:syncIntervalSeconds` 秒核对一次，失败后按退避间隔重试。
 - 管理节点不可用时，服务节点继续用最后一次同步的快照提供读取，重启后从快照目录恢复。配置了 `node:snapshotMaxStaleSeconds` 时，超时后停止提供读取，与管理节点重新同步后自动恢复。
@@ -151,6 +167,28 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 - 管理界面的节点页面是只读列表，显示管理节点自身和当前通过 `/nodesync/ws` 连接的服务节点：角色、节点标识、来源地址、快照版本、客户端数量、连接时间、最后心跳和上报时间。服务节点断开后从列表中消失，节点不能手动添加或删除。节点标识保存在快照目录的 `node-id` 文件中。
 - 服务节点在连接时、每次同步后以及每隔 `node:syncIntervalSeconds` 秒上报快照版本和客户端数量，所以列表中的数量可能稍有滞后。
 - 客户端页面通过节点通道查询服务节点上的客户端，并下发刷新和下线操作；管理节点自身的客户端在进程内处理。目标节点不在线或没有响应时，操作直接返回失败。
+
+#### 健康检查、状态和指标
+
+| 接口 | 结果 |
+| --- | --- |
+| `GET /health/live` | 进程运行时总是返回 `200 ok`，不检查数据库和管理节点，用于存活探测 |
+| `GET /health/ready` | 快照已加载、且在服务节点上没有超过 `node:snapshotMaxStaleSeconds` 时返回 `200 ok`，否则返回 `503` 和 `Retry-After`，用于就绪探测和负载均衡 |
+| `GET /health/status` | 返回 JSON，例如 `{"role":"management","database":"unavailable","snapshotReady":true}`。`role` 为 `management` 或 `service`；`database` 在管理节点上为 `available`、`initializing` 或 `unavailable`，在服务节点上为 `null`。匿名访问，只返回状态，不访问数据库 |
+
+管理界面每 15 秒读取一次 `/health/status`，请求返回 `503` 时也会立即读取。数据库初始化中或不可用时，界面顶部显示提示：不能修改和发布配置，以及客户端是否仍由快照提供读取。管理节点重新连上数据库后提示自动消失：每隔 `node:syncIntervalSeconds` 秒的快照核对（失败后最长 30 秒重试一次）或任意一次成功的管理请求都会恢复状态。
+
+配置了 `otlp:metrics:endpoint` 时，`AgileConfigMeter` 还会导出以下快照指标：
+
+| 指标 | 值 |
+| --- | --- |
+| `SnapshotInfo` | 总是 `1`，标签 `version` 是本节点正在使用的快照版本（版本是哈希值，所以放在标签里而不是作为数值） |
+| `SnapshotGeneratedTime` | 该快照的生成时间，Unix 秒 |
+| `SnapshotLastSyncTime` | 最近一次更新快照的结束时间，Unix 秒：服务节点是从管理节点同步，管理节点是从数据库构建 |
+| `SnapshotLastSyncSuccess` | 最近一次更新成功为 `1`，失败为 `0` |
+| `SnapshotLastSuccessfulSyncTime` | 最近一次成功更新或确认快照的时间，Unix 秒。服务节点重启后仍保留 |
+
+快照切换、同步失败、超过 `node:snapshotMaxStaleSeconds` 及其恢复都会记录日志，快照版本和时间以结构化属性输出。
 ## 部署服务端
 ## 初始化数据库
 用户只需要手工建一个空库，所有的表在第一次启动的时候都会自动生成。目前支持sqlserver，mysql，sqlite, PostgreSql，Oracle，MongoDB 六种数据库。
@@ -163,83 +201,43 @@ oracle = Oracle
 mongodb = mongodb
 ## 使用服务端
 ### 运行服务端
-使用 docker 运行
+最小部署是一个管理节点，使用 docker 运行：
 ``` shell
 sudo docker run \
 --name agile_config \
 -e TZ=Asia/Shanghai \
 -e db__provider=sqlite \
--e db__conn="Data Source=agile_config.db" \
+-e db__conn="Data Source=/app/db/agile_config.db" \
 -p 5000:5000 \
-#-v /your_host_dir:/app/db \
+-v /your_host_dir/db:/app/db \
+-v /your_host_dir/snapshot:/app/data/snapshot \
 -d kklldog/agile_config:latest
 ```
 通过docker建立一个agile_config实例（管理节点），其中有2个环境变量需要配置:    
 1. db__provider 配置程序的数据库类型。目前程序支持：sqlserver，mysql，sqlite, PostgreSql，Oracle，MongoDB 六种数据库。
 2. db__conn 配置数据库连接串    
 
-运行服务节点时不需要数据库配置，只需要管理节点地址和同步令牌，管理节点也要配置同一个 `node__token`：
+快照目录挂载到宿主机后，节点在数据库不可用时重启也能继续为客户端提供配置。快照目录以明文保存配置，请按数据库文件同等级别保护。
+
+需要横向扩展，或者希望管理节点下线时客户端仍能读取配置，可以增加服务节点。服务节点不需要数据库配置，只需要管理节点地址和同步令牌，管理节点也要配置同一个 `node__token`；服务注册请连接管理节点：
 ``` shell
 sudo docker run \
 --name agile_config_node1 \
 -e TZ=Asia/Shanghai \
--e node__upstream=http://192.168.0.115:5000 \
--e node__token=your-node-token \
+-e node__upstream=http://<管理节点地址>:5000 \
+-e node__token=<与管理节点相同的长随机令牌> \
 -p 5001:5000 \
-#-v /your_host_dir/snapshot:/app/data/snapshot \
+-v /your_host_dir/node1-snapshot:/app/data/snapshot \
 -d kklldog/agile_config:latest
 ```
+客户端的节点地址配置中填写所有节点。
    
 > 💥注意：如果通过IIS或者别的方式部署，请自行从主页上的[releases](https://github.com/dotnetcore/AgileConfig/releases)页面下载最新的部署包。如果自己使用源码编译，请先编译react-ui-antd项目把dist内的产物复制到apisite项目的wwwroot/ui目录下。调试的时候需要复制到bin目录下。
 
-使用 docker-compose 运行一个管理节点和两个服务节点：   
-```
-version: '3'
-services:
-  agile_config_admin:
-    image: "kklldog/agile_config"
-    ports:
-      - "15000:5000"
-    networks:
-      - net0
-    volumes:
-      - /etc/localtime:/etc/localtime
-    environment:
-      - TZ=Asia/Shanghai
-      - node__token=your-node-token
-      - db__provider=mysql
-      - db__conn= database=configcenter;data source=192.168.0.115;User Id=root;password=mdsd;port=3306
-  agile_config_node1:
-    image: "kklldog/agile_config"
-    ports:
-      - "15001:5000"
-    networks:
-      - net0
-    volumes:
-      - /etc/localtime:/etc/localtime
-    environment:
-      - TZ=Asia/Shanghai
-      - node__upstream=http://agile_config_admin:5000
-      - node__token=your-node-token
-    depends_on:
-      - agile_config_admin
-  agile_config_node2:
-    image: "kklldog/agile_config"
-    ports:
-      - "15002:5000"
-    networks:
-      - net0
-    volumes:
-      - /etc/localtime:/etc/localtime
-    environment:
-      - TZ=Asia/Shanghai
-      - node__upstream=http://agile_config_admin:5000
-      - node__token=your-node-token
-    depends_on:
-      - agile_config_admin
-networks:
-  net0:
-```
+完整的部署示例：
+
+- [docker-compose.yml](docker-compose.yml)：一个使用 MySQL 的管理节点和两个服务节点，快照目录挂载数据卷，并用 `/health/ready` 做健康检查。先设置 `MYSQL_ROOT_PASSWORD`、`AGILECONFIG_SA_PASSWORD` 和 `AGILECONFIG_NODE_TOKEN`（例如写在同目录的 `.env` 文件中，不要提交），再运行 `docker compose up -d`。
+- [deploy/k8s](deploy/k8s/README.md)：Kubernetes 示例。节点令牌放在 Secret 中，存活和就绪探针分别指向 `/health/live` 和 `/health/ready`，管理节点的快照目录使用 PVC，并说明服务节点使用 `emptyDir` 或持久卷的取舍。
 ### 连接启用 TLS 的 MongoDB（私有 CA / 自签证书）
 MongoDB 使用私有 CA 签发服务端证书时（例如自建的三节点副本集），必须把这份 CA 交给 AgileConfig，否则会报
 `The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot`。
