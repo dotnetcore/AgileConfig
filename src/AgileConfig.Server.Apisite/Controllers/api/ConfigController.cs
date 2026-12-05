@@ -1,16 +1,12 @@
 ﻿using AgileConfig.Server.Apisite.Controllers.api.Models;
 using AgileConfig.Server.Apisite.Filters;
-using AgileConfig.Server.Apisite.Metrics;
 using AgileConfig.Server.Apisite.Models;
 using AgileConfig.Server.Apisite.Models.Mapping;
 using AgileConfig.Server.Application;
 using AgileConfig.Server.Application.Configurations;
-using AgileConfig.Server.Common;
 using AgileConfig.Server.Common.Resources;
 using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
-using AgileConfig.Server.Snapshot;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
@@ -27,67 +23,16 @@ public class ConfigController : Controller
     private readonly IAppService _appService;
     private readonly IConfigurationManagementService _configurationManagementService;
     private readonly IConfigService _configService;
-    private readonly IMeterService _meterService;
-    private readonly INodeSnapshotStore _snapshotStore;
 
     public ConfigController(
         IConfigService configService,
         IAppService appService,
-        INodeSnapshotStore snapshotStore,
-        IMeterService meterService,
         IConfigurationManagementService configurationManagementService
     )
     {
         _configService = configService;
         _appService = appService;
-        _snapshotStore = snapshotStore;
-        _meterService = meterService;
         _configurationManagementService = configurationManagementService;
-    }
-
-    /// <summary>
-    ///     Retrieve all published configuration items for an application, including inherited entries.
-    ///     Note: this endpoint authenticates with appId and secret instead of username and password.
-    /// </summary>
-    /// <param name="appId">Application ID.</param>
-    /// <param name="env">Target environment.</param>
-    /// <returns></returns>
-    [TypeFilter(typeof(AppBasicAuthenticationAttribute))]
-    [HttpGet("app/{appId}")]
-    public async Task<ActionResult<List<ApiConfigVM>>> GetAppConfig(string appId, [FromQuery] EnvString env)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(appId);
-
-        var idInHeader = Encrypt.UnboxBasicAuth(HttpContext.Request).Item1;
-
-        if (appId != idInHeader)
-        {
-            await Response.WriteAsync("The AppId does not match the ID in Basic Authentication.");
-            return BadRequest();
-        }
-
-        // Served from the node's snapshot, so it keeps working while the database is unavailable.
-        var snapshot = _snapshotStore.GetRequired();
-        if (snapshot.GetApp(appId) == null) return NotFound();
-
-        var entry = snapshot.GetEntry(appId, env.Value);
-        // A configured environment without an entry means its data could not be loaded, not that it is empty.
-        if (entry == null && snapshot.ResolveEnvironment(env.Value) != null)
-            throw new NodeSnapshotUnavailableException(
-                $"Published configuration of environment '{env.Value}' is not available on this node yet.");
-
-        Response?.Headers?.Append("publish-time-line-id", entry?.PublishTimelineId ?? "");
-
-        _meterService.PullAppConfigCounter?.Add(1, new KeyValuePair<string, object>("appId", appId),
-            new KeyValuePair<string, object>("env", env));
-
-        return (entry?.Configs ?? []).Select(x => new Config
-        {
-            Id = x.Id,
-            Group = x.Group,
-            Key = x.Key,
-            Value = x.Value
-        }.ToApiConfigVM()).ToList();
     }
 
     /// <summary>

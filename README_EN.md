@@ -68,7 +68,7 @@ API:
 A .net client to read configurations from server node .
 
 ### node
-Node is just a .net core app . Client connect to the node in real time over websocket . Any node can be an admin console to manage configurations.
+Node is just a .net core app . Client connect to the node in real time over websocket . A node without `node:upstream` is the management node: it uses the database and hosts the admin console, the management API and the service registry. A node with `node:upstream` is a service node: it needs no database and only serves configuration clients from a snapshot synced from the management node. See [Management node and service nodes](#management-node-and-service-nodes).
 ### database
 AgileConfig support most popular databases.    
 
@@ -90,6 +90,27 @@ A node keeps the published configuration, the enabled applications and their sec
 - While the database is unavailable, management and service registry endpoints return HTTP `503`.
 - `GET /health/ready` returns HTTP `200` once a snapshot is loaded and is suitable for readiness checks.
 - `node:snapshotDir` (default `data/snapshot`, relative to the working directory) holds published configuration and application secrets in plain text. Protect it like the database file. In containers, mount it on a persistent volume; otherwise a recreated container cannot serve clients until the database is reachable.
+
+#### Management node and service nodes
+
+- **Management node**: a node without `node:upstream`. It uses the database and hosts the admin console, the management API and the service registry, and it also serves configuration clients. The admin console is always enabled: the `adminConsole` setting is removed, and so are the `cluster` setting and the self-registration of nodes at startup.
+- **Service node**: a node with `node:upstream`. It needs no database settings. It syncs the configuration snapshot from the management node and only serves configuration clients: the WebSocket connection `/ws`, `GET /api/config/app/{appId}`, `GET /api/v2/applications/{appId}/environments/{env}/published-configurations`, `/health/live` and `/health/ready`. The admin console and the other management endpoints return `404`. Service registry endpoints (`/api/registercenter/*`, `/api/v2/service-instances*`) return `501`, and service registry messages over WebSocket get an error response while the connection stays open. Register services with the management node.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `node:upstream` | empty | http/https address of the management node. When set, this node is a service node |
+| `node:token` | empty | Sync token shared by the management node and its service nodes. Required on a service node; without it the management node does not expose the sync endpoints |
+| `node:syncIntervalSeconds` | `30` | Snapshot check interval in seconds: against the database on the management node, against the management node on a service node. Must be positive |
+| `node:snapshotMaxStaleSeconds` | `0` | Service node only. When the snapshot was not confirmed with the management node for longer than this, client reads and `GET /health/ready` return `503`. `0` means no limit |
+
+How a service node syncs:
+
+- With `node:token` set, the management node exposes `GET /nodesync/snapshot` and the WebSocket channel `/nodesync/ws`. A request whose `X-AgileConfig-Node-Token` header does not match the token gets `401`.
+- On startup a service node loads the snapshot from its snapshot directory, then downloads the latest snapshot from the management node. A new snapshot is written to the snapshot directory before it replaces the one in memory; clients whose configuration changed are then told to reload.
+- The service node keeps a WebSocket channel to the management node, which tells it to sync as soon as its snapshot changes. Independently of the channel the service node checks every `node:syncIntervalSeconds` seconds and retries failures with backoff.
+- While the management node is unavailable, a service node keeps serving the last synced snapshot, also after a restart. With `node:snapshotMaxStaleSeconds` set it stops serving once that time has passed, and resumes after it has synced with the management node again.
+- Until a service node has its first snapshot, `GET /health/ready` and client reads return `503`.
+- The node list page is kept for now to manage the management node itself. Service nodes do not serve `/home/echo`, `/report/*` or `/RemoteOP/*`; do not add them to the node list.
 dbprovider :   
 sqlserver = SqlServer   
 mysql = MySql   
@@ -104,7 +125,6 @@ mongodb = Mongodb
 sudo docker run \
 --name agile_config \
 -e TZ=Asia/Shanghai \
--e adminConsole=true \
 -e db__provider=sqlite \
 -e db__conn="Data Source=agile_config.db" \
 -p 5000:5000 \
@@ -114,6 +134,18 @@ sudo docker run \
 ```
 
 After the docker instance has successfully started you can visit http://localhost:5000 . 
+
+A service node needs no database settings, only the address of the management node and the sync token. Set the same `node__token` on the management node as well:
+``` shell
+sudo docker run \
+--name agile_config_node1 \
+-e TZ=Asia/Shanghai \
+-e node__upstream=http://192.168.0.115:5000 \
+-e node__token=your-node-token \
+-p 5001:5000 \
+#-v /your_host_dir/snapshot:/app/data/snapshot \
+-d kklldog/agile_config:latest
+```
 
 #### Connect to MongoDB with a private CA (self-signed certificate)
 

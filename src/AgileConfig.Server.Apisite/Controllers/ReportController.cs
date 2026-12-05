@@ -19,19 +19,22 @@ public class ReportController : Controller
     private readonly IRemoteServerNodeProxy _remoteServerNodeProxy;
     private readonly IServerNodeService _serverNodeService;
     private readonly IServiceInfoService _serviceInfoService;
+    private readonly IWebsocketCollection _websocketCollection;
 
     public ReportController(
         IConfigService configService,
         IAppService appService,
         IServerNodeService serverNodeService,
         IRemoteServerNodeProxy remoteServerNodeProxy,
-        IServiceInfoService serviceInfoService)
+        IServiceInfoService serviceInfoService,
+        IWebsocketCollection websocketCollection)
     {
         _appService = appService;
         _configService = configService;
         _serverNodeService = serverNodeService;
         _remoteServerNodeProxy = remoteServerNodeProxy;
         _serviceInfoService = serviceInfoService;
+        _websocketCollection = websocketCollection;
     }
 
     /// <summary>
@@ -40,7 +43,7 @@ public class ReportController : Controller
     /// <returns></returns>
     public IActionResult Clients()
     {
-        var report = WebsocketCollection.Instance.Report();
+        var report = _websocketCollection.Report();
 
         return Json(report);
     }

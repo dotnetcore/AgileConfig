@@ -1,16 +1,21 @@
 ﻿using System;
 using System.IO;
 using System.Net;
+using System.Net.Http;
+using AgileConfig.Server.Apisite.Metrics;
+using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.Apisite.UIExtension;
 using AgileConfig.Server.Apisite.Websocket;
 using AgileConfig.Server.Apisite.Application;
 using AgileConfig.Server.Application;
+using AgileConfig.Server.Application.Configurations;
 using AgileConfig.Server.Common;
 using AgileConfig.Server.Common.EventBus;
 using AgileConfig.Server.Common.RestClient;
 using AgileConfig.Server.Data.Abstraction;
 using AgileConfig.Server.Data.Freesql;
 using AgileConfig.Server.Data.Repository.Selector;
+using AgileConfig.Server.IService;
 using AgileConfig.Server.OIDC;
 using AgileConfig.Server.Service;
 using AgileConfig.Server.Snapshot;
@@ -29,15 +34,24 @@ namespace AgileConfig.Server.Apisite;
 
 public class Startup
 {
+    private readonly ILoggerFactory _loggerFactory;
+
     public Startup(IConfiguration configuration, ILoggerFactory loggerFactory)
     {
         Configuration = configuration;
+        _loggerFactory = loggerFactory;
         Global.LoggerFactory = loggerFactory;
 
         SetTrustSSL(configuration);
     }
 
     public IConfiguration Configuration { get; }
+
+    /// <summary>
+    ///     A node with <c>node:upstream</c> is a service node: it has no database and only serves configuration
+    ///     clients from the snapshot it syncs from the management node.
+    /// </summary>
+    private bool IsServiceNode => NodeSyncOptions.IsServiceNodeConfiguration(Configuration);
 
     private static bool IsTrustSSL(IConfiguration configuration)
     {
@@ -56,13 +70,42 @@ public class Startup
     // This method gets called by the runtime. Use this method to add services to the container.
     public void ConfigureServices(IServiceCollection services)
     {
+        var nodeOptions = NodeSyncOptions.From(Configuration);
+        services.AddSingleton(nodeOptions);
         services.AddDefaultHttpClient(IsTrustSSL(Configuration));
+        services.AddCors();
+
+        // Registered as instances so every service provider built from this collection (the event bus builds its
+        // own) shares one snapshot and one set of connected clients.
+        services.AddSingleton<INodeSnapshotStore>(new NodeSnapshotStore());
+        services.AddSingleton<IWebsocketCollection>(new WebsocketCollection());
+        services.AddSingleton(sp => new NodeSnapshotFileStore(Path.GetFullPath(
+            Configuration["node:snapshotDir"] is { Length: > 0 } directory ? directory : "data/snapshot",
+            sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath)));
+
+        if (nodeOptions.IsServiceNode)
+            ConfigureServiceNodeServices(services, nodeOptions);
+        else
+            ConfigureManagementNodeServices(services);
+
+        services.AddMeterService();
+
+        services.AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService(Program.AppName,
+                null, null, string.IsNullOrEmpty(Appsettings.OtlpInstanceId), Appsettings.OtlpInstanceId))
+            .AddOtlpTraces()
+            .AddOtlpMetrics();
+
+        services.AddLocalization(options => options.ResourcesPath = "Resources");
+    }
+
+    private void ConfigureManagementNodeServices(IServiceCollection services)
+    {
         services.AddRestClient();
 
         services.AddMemoryCache();
         services.AddHttpContextAccessor();
 
-        services.AddCors();
         services.AddMvc().AddRazorRuntimeCompilation().AddControllersAsServices();
 
         if (Appsettings.IsPreviewMode) AddSwaggerService(services);
@@ -84,33 +127,34 @@ public class Startup
             .AddJwtBearer();
 
         services.AddSingleton<InitializationState>();
-        // Registered as an instance so every service provider built from this collection shares one snapshot.
-        services.AddSingleton<INodeSnapshotStore>(new NodeSnapshotStore());
-        services.AddSingleton(sp => new NodeSnapshotFileStore(Path.GetFullPath(
-            Configuration["node:snapshotDir"] is { Length: > 0 } directory ? directory : "data/snapshot",
-            sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath)));
+        services.AddSingleton(new NodeSyncHub(_loggerFactory.CreateLogger<NodeSyncHub>()));
         services.AddSingleton<NodeSnapshotRefresher>();
         services.AddSingleton<INodeSnapshotRefresher>(sp => sp.GetRequiredService<NodeSnapshotRefresher>());
         services.AddHostedService<NodeSnapshotService>();
         services.AddHostedService<InitService>();
-        if (Appsettings.IsAdminConsoleMode)
-        {
-            services.AddHostedService<NodeMonitorService>();
-            services.AddHostedService<RegistryMonitorService>();
-        }
+        services.AddHostedService<NodeMonitorService>();
+        services.AddHostedService<RegistryMonitorService>();
         services.AddAntiforgery(o => o.SuppressXFrameOptionsHeader = true);
 
         services.AddOIDC();
+    }
 
-        services.AddMeterService();
+    private void ConfigureServiceNodeServices(IServiceCollection services, NodeSyncOptions nodeOptions)
+    {
+        services.AddControllers().ConfigureApplicationPartManager(manager =>
+            manager.FeatureProviders.Add(new ServiceNodeControllerFeatureProvider()));
 
-        services.AddOpenTelemetry()
-            .ConfigureResource(resource => resource.AddService(Program.AppName,
-                null, null, string.IsNullOrEmpty(Appsettings.OtlpInstanceId), Appsettings.OtlpInstanceId))
-            .AddOtlpTraces()
-            .AddOtlpMetrics();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IAppBasicAuthService, AppBasicAuthService>();
+        services.AddScoped<IPublishedConfigurationQueryService, PublishedConfigurationQueryService>();
 
-        services.AddLocalization(options => options.ResourcesPath = "Resources");
+        services.AddSingleton(sp => new NodeSyncStatus(nodeOptions,
+            sp.GetRequiredService<NodeSnapshotFileStore>().Directory, sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<NodeSyncStatus>>()));
+        services.AddSingleton<INodeSyncTransport>(sp =>
+            new HttpNodeSyncTransport(sp.GetRequiredService<IHttpClientFactory>(), IsTrustSSL(Configuration)));
+        services.AddSingleton<NodeSyncClient>();
+        services.AddHostedService(sp => sp.GetRequiredService<NodeSyncClient>());
     }
 
     // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
@@ -137,27 +181,61 @@ public class Startup
             app.UseDeveloperExceptionPage();
         else
             app.UseMiddleware<ExceptionHandlerMiddleware>();
+
+        if (IsServiceNode)
+            ConfigureServiceNode(app);
+        else
+            ConfigureManagementNode(app);
+    }
+
+    private static void ConfigureManagementNode(IApplicationBuilder app)
+    {
         if (Appsettings.IsPreviewMode) AddSwaggerMiddleWare(app);
 
         app.UseMiddleware<ReactUiMiddleware>();
 
-        app.UseCors(op =>
-        {
-            op.AllowAnyOrigin();
-            op.AllowAnyMethod();
-            op.AllowAnyHeader();
-        });
+        UseAnyCors(app);
         app.UseStaticFiles();
+        app.UseWebSockets(new WebSocketOptions
+        {
+            KeepAliveInterval = TimeSpan.FromSeconds(60)
+        });
+        // Before the database check: service nodes sync from the snapshot, not from the database.
+        app.UseMiddleware<NodeSyncMiddleware>();
         app.UseMiddleware<DatabaseAvailabilityMiddleware>();
+        app.UseMiddleware<WebsocketHandlerMiddleware>();
+        app.UseRouting();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseEndpoints(endpoints => { endpoints.MapDefaultControllerRoute(); });
+    }
+
+    private static void ConfigureServiceNode(IApplicationBuilder app)
+    {
+        // On the management node the meter is started by InitService.
+        if (!string.IsNullOrEmpty(Appsettings.OtlpMetricsEndpoint))
+            app.ApplicationServices.GetRequiredService<IMeterService>().Start();
+
+        UseAnyCors(app);
+        app.UseMiddleware<DatabaseAvailabilityMiddleware>();
+        app.UseMiddleware<ServiceNodeRegistryMiddleware>();
         app.UseWebSockets(new WebSocketOptions
         {
             KeepAliveInterval = TimeSpan.FromSeconds(60)
         });
         app.UseMiddleware<WebsocketHandlerMiddleware>();
         app.UseRouting();
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseEndpoints(endpoints => { endpoints.MapDefaultControllerRoute(); });
+        app.UseEndpoints(endpoints => { endpoints.MapControllers(); });
+    }
+
+    private static void UseAnyCors(IApplicationBuilder app)
+    {
+        app.UseCors(op =>
+        {
+            op.AllowAnyOrigin();
+            op.AllowAnyMethod();
+            op.AllowAnyHeader();
+        });
     }
 
     private void AddSwaggerService(IServiceCollection services)
@@ -178,7 +256,7 @@ public class Startup
         });
     }
 
-    private void AddSwaggerMiddleWare(IApplicationBuilder app)
+    private static void AddSwaggerMiddleWare(IApplicationBuilder app)
     {
         app.UseSwagger();
         app.UseSwaggerUI(c =>

@@ -16,13 +16,16 @@ public class RemoteOpController : Controller
     private readonly IConfigService _configService;
     private readonly ILogger _logger;
     private readonly IServiceInfoService _serviceInfoService;
+    private readonly IWebsocketCollection _websocketCollection;
 
     public RemoteOpController(IConfigService configService,
         IServiceInfoService serviceInfoService,
+        IWebsocketCollection websocketCollection,
         ILoggerFactory loggerFactory)
     {
         _serviceInfoService = serviceInfoService;
         _configService = configService;
+        _websocketCollection = websocketCollection;
         _logger = loggerFactory.CreateLogger<RemoteServerProxyController>();
     }
 
@@ -31,7 +34,7 @@ public class RemoteOpController : Controller
     {
         if (action == null) throw new ArgumentNullException(nameof(action));
 
-        WebsocketCollection.Instance.SendActionToAll(action);
+        _websocketCollection.SendActionToAll(action);
 
         return Json(new
         {
@@ -47,7 +50,7 @@ public class RemoteOpController : Controller
         if (action == null) throw new ArgumentNullException(nameof(action));
         if (string.IsNullOrEmpty(env)) throw new ArgumentNullException(nameof(env));
 
-        WebsocketCollection.Instance.SendActionToAppClients(appId, env, action);
+        _websocketCollection.SendActionToAppClients(appId, env, action);
 
         return Json(new
         {
@@ -59,11 +62,11 @@ public class RemoteOpController : Controller
     public async Task<IActionResult> OneClientDoActionAsync([FromQuery] string clientId,
         [FromBody] WebsocketAction action)
     {
-        var client = WebsocketCollection.Instance.Get(clientId);
+        var client = _websocketCollection.Get(clientId);
         if (client == null) throw new Exception($"Can not find websocket client by id: {clientId}");
         if (action == null) throw new ArgumentNullException(nameof(action));
 
-        await WebsocketCollection.Instance.SendActionToOne(client, action);
+        await _websocketCollection.SendActionToOne(client, action);
 
         return Json(new
         {

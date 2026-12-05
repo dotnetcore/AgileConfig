@@ -16,12 +16,11 @@ services:
     image: agileconfig-e2e:local
     ports:
       - "15100:5000"
-    environment: &server-environment
-      adminConsole: "true"
+    environment:
       saPassword: e2e-admin-password
-      cluster: "true"
       db__provider: mysql
       db__conn: "database=agileconfig;data source=mysql;User Id=root;password=e2e-mysql-password;port=3306"
+      node__token: e2e-node-token
       otlp__logs__endpoint: ""
       otlp__traces__endpoint: ""
       otlp__metrics__endpoint: ""
@@ -33,12 +32,13 @@ services:
     image: agileconfig-e2e:local
     ports:
       - "15101:5000"
-    environment:
-      <<: *server-environment
-      adminConsole: "false"
+    environment: &service-node-environment
+      node__upstream: http://admin:5000/
+      node__token: e2e-node-token
+      otlp__logs__endpoint: ""
+      otlp__traces__endpoint: ""
+      otlp__metrics__endpoint: ""
     depends_on:
-      mysql:
-        condition: service_healthy
       admin:
         condition: service_started
 
@@ -46,11 +46,7 @@ services:
     image: agileconfig-e2e:local
     ports:
       - "15102:5000"
-    environment:
-      <<: *server-environment
-      adminConsole: "false"
+    environment: *service-node-environment
     depends_on:
-      mysql:
-        condition: service_healthy
       admin:
         condition: service_started

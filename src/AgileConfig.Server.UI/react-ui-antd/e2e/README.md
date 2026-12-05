@@ -11,7 +11,7 @@ npm run test:e2e
 
 Run an individual layer with `npm run test:e2e:ui` or `npm run test:e2e:protocol`. Failed runs retain traces, screenshots, and video in `test-results`.
 
-The Docker cluster test is intentionally separate from the browser suite. It builds the image, starts MySQL plus three AgileConfig nodes, then publishes through the admin node and verifies a WebSocket reload and configuration retrieval from a second node:
+The Docker cluster test is intentionally separate from the browser suite. It builds the image, starts MySQL, a management node and two service nodes that sync from it, then publishes through the management node and verifies a WebSocket reload and configuration retrieval from a service node:
 
 ```powershell
 npm run test:e2e:docker

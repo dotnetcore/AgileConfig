@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Agile.Config.Protocol;
+using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.Apisite.Websocket;
 using AgileConfig.Server.Service;
 using AgileConfig.Server.Snapshot;
@@ -20,7 +21,9 @@ public sealed class NodeSnapshotRefresher(
     IServiceScopeFactory scopeFactory,
     INodeSnapshotStore store,
     NodeSnapshotFileStore files,
-    ILogger<NodeSnapshotRefresher> logger) : INodeSnapshotRefresher
+    IWebsocketCollection clients,
+    ILogger<NodeSnapshotRefresher> logger,
+    NodeSyncHub hub = null) : INodeSnapshotRefresher
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HashSet<NodeSnapshotEntryKey> _pending = [];
@@ -95,9 +98,8 @@ public sealed class NodeSnapshotRefresher(
                 files.Directory);
         }
 
-        var reload = new WebsocketAction { Action = ActionConst.Reload, Module = ActionModule.ConfigCenter };
-        foreach (var entry in store.Swap(snapshot))
-            WebsocketCollection.Instance.SendActionToAppClients(entry.AppId, entry.Env, reload);
+        NodeSnapshotFiles.ReloadClients(clients, store.Swap(snapshot));
+        if (hub != null) _ = hub.NotifyAsync(snapshot.Version);
     }
 }
 
@@ -126,7 +128,7 @@ public sealed class NodeSnapshotService(
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         // Done while the host starts, so a saved snapshot is in place before the first request.
-        LoadFromDisk();
+        NodeSnapshotFiles.LoadFromDisk(store, files, logger);
         return base.StartAsync(cancellationToken);
     }
 
@@ -158,8 +160,17 @@ public sealed class NodeSnapshotService(
             await Task.Delay(delay, timeProvider, stoppingToken);
         }
     }
+}
 
-    private void LoadFromDisk()
+internal static class NodeSnapshotFiles
+{
+    private static readonly WebsocketAction Reload =
+        new() { Action = ActionConst.Reload, Module = ActionModule.ConfigCenter };
+
+    /// <summary>
+    ///     Serves the snapshot saved on disk, if there is a usable one.
+    /// </summary>
+    public static void LoadFromDisk(INodeSnapshotStore store, NodeSnapshotFileStore files, ILogger logger)
     {
         try
         {
@@ -176,5 +187,13 @@ public sealed class NodeSnapshotService(
         {
             logger.LogError(exception, "The snapshot directory {Directory} could not be read.", files.Directory);
         }
+    }
+
+    /// <summary>
+    ///     Tells the clients of the changed application environments to fetch their configuration again.
+    /// </summary>
+    public static void ReloadClients(IWebsocketCollection clients, IEnumerable<NodeSnapshotEntryKey> changed)
+    {
+        foreach (var entry in changed) clients.SendActionToAppClients(entry.AppId, entry.Env, Reload);
     }
 }

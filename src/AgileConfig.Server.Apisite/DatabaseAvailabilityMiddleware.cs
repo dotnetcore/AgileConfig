@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Threading.Tasks;
+using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.Data.Abstraction;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
@@ -8,13 +9,21 @@ using Microsoft.Extensions.Logging;
 
 namespace AgileConfig.Server.Apisite;
 
+/// <summary>
+///     Health endpoints and the availability of client reads and management requests. On a service node there is no
+///     <see cref="InitializationState" />: only snapshot reads are served there.
+/// </summary>
 public sealed class DatabaseAvailabilityMiddleware(
     RequestDelegate next,
-    InitializationState initialization,
     INodeSnapshotStore snapshotStore,
-    ILogger<DatabaseAvailabilityMiddleware> logger)
+    ILogger<DatabaseAvailabilityMiddleware> logger,
+    InitializationState initialization = null,
+    NodeSyncStatus syncStatus = null)
 {
     private static readonly TimeSpan StartupRetryAfter = TimeSpan.FromSeconds(2);
+
+    private const string StaleMessage =
+        "The configuration snapshot of this node could not be confirmed with the management node for longer than node:snapshotMaxStaleSeconds. Please retry later.";
 
     public async Task InvokeAsync(HttpContext context)
     {
@@ -26,10 +35,12 @@ public sealed class DatabaseAvailabilityMiddleware(
 
         if (HttpMethods.IsGet(context.Request.Method) && context.Request.Path == "/health/ready")
         {
-            if (snapshotStore.IsReady)
-                await context.Response.WriteAsync("ok", context.RequestAborted);
-            else
+            if (!snapshotStore.IsReady)
                 await Unavailable(context, "The node has no configuration snapshot yet.", StartupRetryAfter);
+            else if (syncStatus?.IsStale == true)
+                await Unavailable(context, StaleMessage, StartupRetryAfter);
+            else
+                await context.Response.WriteAsync("ok", context.RequestAborted);
             return;
         }
 
@@ -42,8 +53,14 @@ public sealed class DatabaseAvailabilityMiddleware(
                     StartupRetryAfter);
                 return;
             }
+
+            if (syncStatus?.IsStale == true)
+            {
+                await Unavailable(context, StaleMessage, StartupRetryAfter);
+                return;
+            }
         }
-        else if (!initialization.IsReady)
+        else if (initialization is { IsReady: false })
         {
             await Unavailable(context, "The node is initializing its database. Please retry later.",
                 StartupRetryAfter);

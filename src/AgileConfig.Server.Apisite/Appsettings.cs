@@ -12,17 +12,6 @@ public class Appsettings
         "true".Equals(Global.Config["preview_mode"], StringComparison.CurrentCultureIgnoreCase);
 
     /// <summary>
-    ///     Indicates whether the admin console mode is enabled.
-    /// </summary>
-    public static bool IsAdminConsoleMode =>
-        "true".Equals(Global.Config["adminConsole"], StringComparison.CurrentCultureIgnoreCase);
-
-    /// <summary>
-    ///     Indicates whether the cluster auto-join feature is enabled.
-    /// </summary>
-    public static bool Cluster => "true".Equals(Global.Config["cluster"], StringComparison.CurrentCultureIgnoreCase);
-
-    /// <summary>
     ///     path base
     /// </summary>
     public static string PathBase => Global.Config["pathBase"];

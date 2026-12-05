@@ -11,6 +11,7 @@ using AgileConfig.Server.Apisite.Websocket.MessageHandlers;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AgileConfig.Server.Apisite.Websocket;
@@ -23,20 +24,19 @@ public class WebsocketHandlerMiddleware
 
     public WebsocketHandlerMiddleware(
         RequestDelegate next,
+        IWebsocketCollection websocketCollection,
         ILoggerFactory loggerFactory
     )
     {
         _next = next;
         _logger = loggerFactory.CreateLogger<WebsocketHandlerMiddleware>();
-        _websocketCollection = WebsocketCollection.Instance;
+        _websocketCollection = websocketCollection;
     }
 
     public async Task Invoke(
         HttpContext context,
         IAppBasicAuthService appBasicAuth,
-        INodeSnapshotStore snapshotStore,
-        IRegisterCenterService registerCenterService,
-        IServiceInfoService serviceInfoService)
+        INodeSnapshotStore snapshotStore)
     {
         if (context.Request.Path == "/ws")
         {
@@ -94,7 +94,10 @@ public class WebsocketHandlerMiddleware
 
                 try
                 {
-                    await Handle(context, client, snapshotStore, registerCenterService, serviceInfoService);
+                    // The registry is only registered on the management node; service nodes get null here.
+                    await Handle(context, client, snapshotStore,
+                        context.RequestServices.GetService<IRegisterCenterService>(),
+                        context.RequestServices.GetService<IServiceInfoService>());
                 }
                 catch (WebSocketException)
                 {

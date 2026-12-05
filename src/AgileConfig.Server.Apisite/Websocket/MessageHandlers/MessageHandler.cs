@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
 using Agile.Config.Protocol;
+using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
@@ -68,6 +69,16 @@ internal class MessageHandler : IMessageHandler
                 Action = ActionConst.Ping,
                 Module = ActionModule.ConfigCenter,
                 Data = data
+            }));
+        }
+        else if (message.StartsWith("s:", StringComparison.Ordinal) && _registerCenterService == null)
+        {
+            // Service nodes have no registry; answer explicitly and keep the configuration connection open.
+            await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
+            {
+                Action = ServiceNodeRegistryMiddleware.ErrorAction,
+                Module = ActionModule.RegisterCenter,
+                Data = ServiceNodeRegistryMiddleware.UnavailableMessage
             }));
         }
         else if (message.StartsWith("s:ping:"))

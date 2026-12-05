@@ -4,8 +4,6 @@ using System.Threading.Tasks;
 using AgileConfig.Server.Apisite.Controllers.api.Models;
 using AgileConfig.Server.Apisite.Metrics;
 using AgileConfig.Server.Apisite.Models;
-using AgileConfig.Server.Application.Configurations;
-using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -65,19 +63,13 @@ public class TestApiConfigController
             ctrl.GetAppConfig("001", new EnvString { Value = "TEST" }));
     }
 
-    private static AgileConfig.Server.Apisite.Controllers.api.ConfigController CreateController(
+    private static AgileConfig.Server.Apisite.Controllers.api.ClientConfigController CreateController(
         INodeSnapshotStore store)
     {
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Headers["Authorization"] = "Basic MDAxOjE=";
 
-        return new AgileConfig.Server.Apisite.Controllers.api.ConfigController(
-            new Mock<IConfigService>().Object,
-            new Mock<IAppService>().Object,
-            store,
-            new Mock<IMeterService>().Object,
-            new Mock<IConfigurationManagementService>().Object
-        )
+        return new AgileConfig.Server.Apisite.Controllers.api.ClientConfigController(store, new Mock<IMeterService>().Object)
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext }
         };

@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Diagnostics.Metrics;
+using System.Linq;
 using System.Threading.Tasks;
+using AgileConfig.Server.Apisite.Websocket;
 using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.ResourceMonitoring;
 using Microsoft.Extensions.Logging;
@@ -16,6 +19,7 @@ public class MeterService : IMeterService
     private const int _checkInterval = 5;
 
     private readonly IAppService _appService;
+    private readonly IWebsocketCollection _clients;
     private readonly IConfigService _configService;
     private readonly IRemoteServerNodeProxy _remoteServer;
     private readonly IResourceMonitor _resourceMonitor;
@@ -23,6 +27,7 @@ public class MeterService : IMeterService
     private readonly IServiceInfoService _serviceInfoService;
 
     private readonly IServiceScope _serviceScope;
+    private readonly INodeSnapshotStore _snapshotStore;
 
     private int _appCount;
     private int _clientCount;
@@ -37,11 +42,14 @@ public class MeterService : IMeterService
         AgileConfigMeter = new Meter(MeterName, "1.0");
     }
 
-    public MeterService(IServiceScopeFactory sf)
+    public MeterService(IServiceScopeFactory sf, INodeSnapshotStore snapshotStore, IWebsocketCollection clients)
     {
+        _snapshotStore = snapshotStore;
+        _clients = clients;
         _serviceScope = sf.CreateScope();
         var sp = _serviceScope.ServiceProvider;
 
+        // These are null on a service node, which has no database.
         _appService = sp.GetService<IAppService>();
         _configService = sp.GetService<IConfigService>();
         _serverNodeService = sp.GetService<IServerNodeService>();
@@ -109,34 +117,18 @@ public class MeterService : IMeterService
             {
                 try
                 {
-                    _appCount = await _appService.CountEnabledAppsAsync();
+                    if (_appService == null)
+                        UpdateFromSnapshot();
+                    else
+                        await UpdateFromDatabaseAsync();
+                }
+                catch
+                {
+                }
 
-                    _configCount = await _configService.CountEnabledConfigsAsync();
-
-                    var services = await _serviceInfoService.GetAllServiceInfoAsync();
-                    _serviceCount = services.Count;
-
-                    var nodes = await _serverNodeService.GetAllNodesAsync();
-                    _serverNodeCount = nodes.Count;
-
-                    var clientCount = 0;
-                    foreach (var item in nodes)
-                        if (item.Status == NodeStatus.Online)
-                        {
-                            var clientInfos = await _remoteServer.GetClientsReportAsync(item.Id);
-                            clientCount += clientInfos.ClientCount;
-                        }
-
-                    _clientCount = clientCount;
-
-                    // memory and cpu
-                    if (_resourceMonitor != null)
-                    {
-                        var window = TimeSpan.FromSeconds(3);
-                        var utilization = _resourceMonitor.GetUtilization(window);
-                        _memoryUsed = (long)utilization.MemoryUsedInBytes / 1024 / 1024;
-                        _cpuUsed = utilization.CpuUsedPercentage;
-                    }
+                try
+                {
+                    UpdateResourceUsage();
                 }
                 catch
                 {
@@ -145,5 +137,54 @@ public class MeterService : IMeterService
                 await Task.Delay(1000 * _checkInterval);
             }
         }, TaskCreationOptions.LongRunning);
+    }
+
+    private async Task UpdateFromDatabaseAsync()
+    {
+        _appCount = await _appService.CountEnabledAppsAsync();
+
+        _configCount = await _configService.CountEnabledConfigsAsync();
+
+        var services = await _serviceInfoService.GetAllServiceInfoAsync();
+        _serviceCount = services.Count;
+
+        var nodes = await _serverNodeService.GetAllNodesAsync();
+        _serverNodeCount = nodes.Count;
+
+        var clientCount = 0;
+        foreach (var item in nodes)
+            if (item.Status == NodeStatus.Online)
+            {
+                var clientInfos = await _remoteServer.GetClientsReportAsync(item.Id);
+                clientCount += clientInfos.ClientCount;
+            }
+
+        _clientCount = clientCount;
+    }
+
+    /// <summary>
+    ///     Service nodes have no database: apps and configuration items come from the snapshot, clients are the
+    ///     ones connected to this node, and the registry and node counts are not reported.
+    /// </summary>
+    private void UpdateFromSnapshot()
+    {
+        var snapshot = _snapshotStore.Current;
+        if (snapshot != null)
+        {
+            _appCount = snapshot.Apps.Count;
+            _configCount = snapshot.Entries.Sum(x => x.Configs.Count);
+        }
+
+        _clientCount = _clients.Count;
+    }
+
+    private void UpdateResourceUsage()
+    {
+        if (_resourceMonitor == null) return;
+
+        var window = TimeSpan.FromSeconds(3);
+        var utilization = _resourceMonitor.GetUtilization(window);
+        _memoryUsed = (long)utilization.MemoryUsedInBytes / 1024 / 1024;
+        _cpuUsed = utilization.CpuUsedPercentage;
     }
 }
