@@ -15,7 +15,9 @@ public class ConfigureJwtBearerOptions(
         {
             ValidIssuer = jwtService.Issuer,
             ValidAudience = jwtService.Audience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtService.GetSecurityKey()))
+            // Resolved when a token is validated, so requests without a token never need the key from the database.
+            IssuerSigningKeyResolver = (_, _, _, _) =>
+                [new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtService.GetSecurityKey()))]
         };
     }
 

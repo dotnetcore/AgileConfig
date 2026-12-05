@@ -10,6 +10,7 @@ using AgileConfig.Server.Common;
 using AgileConfig.Server.Data.Abstraction;
 using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace AgileConfig.Server.Service;
@@ -29,6 +30,7 @@ public class ConfigService : IConfigService
     private readonly Func<string, IPublishDetailRepository> _publishDetailRepositoryAccessor;
     private readonly Func<string, IPublishTimelineRepository> _publishTimelineRepositoryAccsssor;
     private readonly ISettingService _settingService;
+    private readonly INodeSnapshotRefresher _snapshotRefresher;
     private readonly Func<string, IUow> _uowAccessor;
     private readonly IUserService _userService;
 
@@ -40,9 +42,11 @@ public class ConfigService : IConfigService
         Func<string, IConfigRepository> configRepositoryAccessor,
         Func<string, IConfigPublishedRepository> configPublishedRepositoryAccessor,
         Func<string, IPublishDetailRepository> publishDetailRepositoryAccessor,
-        Func<string, IPublishTimelineRepository> publishTimelineRepositoryAccessor)
+        Func<string, IPublishTimelineRepository> publishTimelineRepositoryAccessor,
+        INodeSnapshotRefresher snapshotRefresher = null)
     {
         _memoryCache = memoryCache;
+        _snapshotRefresher = snapshotRefresher;
         _appService = appService;
         _settingService = settingService;
         _userService = userService;
@@ -230,26 +234,6 @@ public class ConfigService : IConfigService
         return Encrypt.Md5(txt);
     }
 
-    /// <summary>
-    ///     Calculate the MD5 hash of the published configuration set with a one-minute cache.
-    /// </summary>
-    /// <param name="appId">Application ID whose published configuration hash should be cached.</param>
-    /// <param name="env">Environment for which the cache entry applies.</param>
-    /// <returns>Cached or freshly calculated MD5 hash.</returns>
-    public async Task<string> AppPublishedConfigsMd5Cache(string appId, string env)
-    {
-        var cacheKey = AppPublishedConfigsMd5CacheKey(appId, env);
-        if (_memoryCache != null && _memoryCache.TryGetValue(cacheKey, out string md5)) return md5;
-
-        md5 = await AppPublishedConfigsMd5(appId, env);
-
-        var cacheOp = new MemoryCacheEntryOptions()
-            .SetAbsoluteExpiration(TimeSpan.FromSeconds(60));
-        _memoryCache?.Set(cacheKey, md5, cacheOp);
-
-        return md5;
-    }
-
     public async Task<bool> AddRangeAsync(List<Config> configs, string env)
     {
         configs.ForEach(x =>
@@ -259,11 +243,6 @@ public class ConfigService : IConfigService
 
         using var repository = _configRepositoryAccessor(env);
         await repository.InsertAsync(configs);
-
-        var appId = configs.First().AppId;
-        ClearAppPublishedConfigsMd5Cache(appId, env);
-        ClearAppPublishedConfigsMd5CacheWithInheritance(appId, env);
-        ClearAppPublishTimelineVirtualIdCache(appId, env);
 
         return true;
     }
@@ -329,26 +308,6 @@ public class ConfigService : IConfigService
         var txt = $"{keyStr}&{valStr}";
 
         return Encrypt.Md5(txt);
-    }
-
-    /// <summary>
-    ///     Calculate the MD5 hash of the published configuration merged with inherited applications, cached for one minute.
-    /// </summary>
-    /// <param name="appId">Application ID whose inherited configuration hash should be cached.</param>
-    /// <param name="env">Environment associated with the cached hash.</param>
-    /// <returns>Cached or freshly calculated MD5 hash for the inherited configuration.</returns>
-    public async Task<string> AppPublishedConfigsMd5CacheWithInheritance(string appId, string env)
-    {
-        var cacheKey = AppPublishedConfigsMd5CacheKeyWithInheritance(appId, env);
-        if (_memoryCache != null && _memoryCache.TryGetValue(cacheKey, out string md5)) return md5;
-
-        md5 = await AppPublishedConfigsMd5WithInheritance(appId, env);
-
-        var cacheOp = new MemoryCacheEntryOptions()
-            .SetAbsoluteExpiration(TimeSpan.FromSeconds(60));
-        _memoryCache?.Set(cacheKey, md5, cacheOp);
-
-        return md5;
     }
 
     public void Dispose()
@@ -527,9 +486,7 @@ public class ConfigService : IConfigService
 
             await uow?.SaveChangesAsync();
 
-            ClearAppPublishedConfigsMd5Cache(appId, env);
-            ClearAppPublishedConfigsMd5CacheWithInheritance(appId, env);
-            ClearAppPublishTimelineVirtualIdCache(appId, env);
+            await RefreshSnapshotAsync(appId, env);
 
             return (true, publishTimelineNode.Id);
         }
@@ -698,9 +655,7 @@ public class ConfigService : IConfigService
 
         await uow?.SaveChangesAsync();
 
-        ClearAppPublishedConfigsMd5Cache(appId, env);
-        ClearAppPublishedConfigsMd5CacheWithInheritance(appId, env);
-        ClearAppPublishTimelineVirtualIdCache(appId, env);
+        await RefreshSnapshotAsync(appId, env);
 
         return true;
     }
@@ -869,26 +824,6 @@ public class ConfigService : IConfigService
         return string.Join('|', ids);
     }
 
-    /// <summary>
-    ///     Generate the virtual id representing the last publish timeline node of the app and its inherited apps, with cache.
-    /// </summary>
-    /// <param name="appId">Application ID for which to gather publish timeline information.</param>
-    /// <param name="env">Environment whose publish timeline should be inspected.</param>
-    /// <returns>Composite identifier built from the latest publish timeline nodes.</returns>
-    public async Task<string> GetLastPublishTimelineVirtualIdAsyncWithCache(string appId, string env)
-    {
-        var cacheKey = AppPublishTimelineVirtualIdCacheKey(appId, env);
-        if (_memoryCache != null && _memoryCache.TryGetValue(cacheKey, out string vId)) return vId;
-
-        vId = await GetLastPublishTimelineVirtualIdAsync(appId, env);
-
-        var cacheOp = new MemoryCacheEntryOptions()
-            .SetAbsoluteExpiration(TimeSpan.FromSeconds(60));
-        _memoryCache?.Set(cacheKey, vId, cacheOp);
-
-        return vId;
-    }
-
     public async Task<int> CountEnabledConfigsAsync(string env)
     {
         // Count all configurations in the specified environment.
@@ -905,37 +840,9 @@ public class ConfigService : IConfigService
         return $"{config.Group}:{config.Key}";
     }
 
-    private string AppPublishedConfigsMd5CacheKey(string appId, string env)
+    private Task RefreshSnapshotAsync(string appId, string env)
     {
-        return $"ConfigService_AppPublishedConfigsMd5Cache_{appId}_{env}";
-    }
-
-    private string AppPublishedConfigsMd5CacheKeyWithInheritance(string appId, string env)
-    {
-        return $"ConfigService_AppPublishedConfigsMd5CacheWithInheritance_{appId}_{env}";
-    }
-
-    private string AppPublishTimelineVirtualIdCacheKey(string appId, string env)
-    {
-        return $"ConfigService_AppPublishTimelineVirtualIdWithCache_{appId}_{env}";
-    }
-
-    private void ClearAppPublishedConfigsMd5Cache(string appId, string env)
-    {
-        var cacheKey = AppPublishedConfigsMd5CacheKey(appId, env);
-        _memoryCache?.Remove(cacheKey);
-    }
-
-    private void ClearAppPublishedConfigsMd5CacheWithInheritance(string appId, string env)
-    {
-        var cacheKey = AppPublishedConfigsMd5CacheKeyWithInheritance(appId, env);
-        _memoryCache?.Remove(cacheKey);
-    }
-
-    private void ClearAppPublishTimelineVirtualIdCache(string appId, string env)
-    {
-        var cacheKey = AppPublishTimelineVirtualIdCacheKey(appId, env);
-        _memoryCache?.Remove(cacheKey);
+        return _snapshotRefresher?.RefreshAsync(appId, env) ?? Task.CompletedTask;
     }
 
     private async Task<bool> SaveFromDictAsync(IDictionary<string, string> dict, string appId, string env, bool isPatch,

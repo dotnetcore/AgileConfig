@@ -13,6 +13,7 @@ using AgileConfig.Server.Data.Freesql;
 using AgileConfig.Server.Data.Repository.Selector;
 using AgileConfig.Server.OIDC;
 using AgileConfig.Server.Service;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -83,6 +84,14 @@ public class Startup
             .AddJwtBearer();
 
         services.AddSingleton<InitializationState>();
+        // Registered as an instance so every service provider built from this collection shares one snapshot.
+        services.AddSingleton<INodeSnapshotStore>(new NodeSnapshotStore());
+        services.AddSingleton(sp => new NodeSnapshotFileStore(Path.GetFullPath(
+            Configuration["node:snapshotDir"] is { Length: > 0 } directory ? directory : "data/snapshot",
+            sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath)));
+        services.AddSingleton<NodeSnapshotRefresher>();
+        services.AddSingleton<INodeSnapshotRefresher>(sp => sp.GetRequiredService<NodeSnapshotRefresher>());
+        services.AddHostedService<NodeSnapshotService>();
         services.AddHostedService<InitService>();
         if (Appsettings.IsAdminConsoleMode)
         {

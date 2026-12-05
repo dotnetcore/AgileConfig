@@ -186,7 +186,8 @@ public class DatabaseResilienceTests
         {
             calls++;
             throw new DatabaseUnavailableException(TimeSpan.FromSeconds(10), new TimeoutException("private details"));
-        }, state, NullLogger<DatabaseAvailabilityMiddleware>.Instance);
+        }, state, new AgileConfig.Server.Snapshot.NodeSnapshotStore(),
+            NullLogger<DatabaseAvailabilityMiddleware>.Instance);
 
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();

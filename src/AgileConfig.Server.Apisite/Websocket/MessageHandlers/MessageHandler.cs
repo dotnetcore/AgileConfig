@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Web;
 using Agile.Config.Protocol;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 using Newtonsoft.Json;
 
@@ -16,16 +17,16 @@ namespace AgileConfig.Server.Apisite.Websocket.MessageHandlers;
 /// </summary>
 internal class MessageHandler : IMessageHandler
 {
-    private readonly IConfigService _configService;
     private readonly IRegisterCenterService _registerCenterService;
     private readonly IServiceInfoService _serviceInfoService;
+    private readonly INodeSnapshotStore _snapshotStore;
 
     public MessageHandler(
-        IConfigService configService,
+        INodeSnapshotStore snapshotStore,
         IRegisterCenterService registerCenterService,
         IServiceInfoService serviceInfoService)
     {
-        _configService = configService;
+        _snapshotStore = snapshotStore;
         _registerCenterService = registerCenterService;
         _serviceInfoService = serviceInfoService;
     }
@@ -58,9 +59,9 @@ internal class MessageHandler : IMessageHandler
             var appId = request.Headers["appid"];
             appId = HttpUtility.UrlDecode(appId);
             var env = request.Headers["env"].ToString();
-            ISettingService.IfEnvEmptySetDefault(ref env);
 
-            var data = await GetCPingData(appId, env);
+            // Versions 1.7.6 and earlier compare the MD5; later versions compare the publish timeline id.
+            var data = WebsocketMessageHandlers.ConfigVersion(_snapshotStore, appId, env, ClientVersion <= 176);
 
             await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
             {
@@ -102,21 +103,5 @@ internal class MessageHandler : IMessageHandler
         var data = Encoding.UTF8.GetBytes(message);
         await webSocket.SendAsync(new ArraySegment<byte>(data, 0, data.Length), WebSocketMessageType.Text, true,
             CancellationToken.None);
-    }
-
-    private async Task<string> GetCPingData(string appId, string env)
-    {
-        if (ClientVersion <= 176)
-        {
-            // For versions 1.7.6 and earlier, respond with V:md5.
-            var md5 = await _configService.AppPublishedConfigsMd5CacheWithInheritance(appId, env);
-
-            return md5;
-        }
-
-        // For versions 1.7.7 and later, respond with the publish timeline id.
-        var publishTimeLineId = await _configService.GetLastPublishTimelineVirtualIdAsyncWithCache(appId, env);
-
-        return publishTimeLineId;
     }
 }

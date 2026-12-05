@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Web;
 using AgileConfig.Server.Apisite.Websocket.MessageHandlers;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -33,7 +34,7 @@ public class WebsocketHandlerMiddleware
     public async Task Invoke(
         HttpContext context,
         IAppBasicAuthService appBasicAuth,
-        IConfigService configService,
+        INodeSnapshotStore snapshotStore,
         IRegisterCenterService registerCenterService,
         IServiceInfoService serviceInfoService)
     {
@@ -93,7 +94,7 @@ public class WebsocketHandlerMiddleware
 
                 try
                 {
-                    await Handle(context, client, configService, registerCenterService, serviceInfoService);
+                    await Handle(context, client, snapshotStore, registerCenterService, serviceInfoService);
                 }
                 catch (WebSocketException)
                 {
@@ -144,19 +145,20 @@ public class WebsocketHandlerMiddleware
     /// </summary>
     /// <param name="context">HTTP context associated with the websocket connection.</param>
     /// <param name="socketClient">Active websocket client wrapper.</param>
-    /// <param name="configService">Configuration service used to respond to configuration messages.</param>
+    /// <param name="snapshotStore">Snapshot used to answer configuration messages without the database.</param>
     /// <param name="registerCenterService">Registration center service used to process registry updates.</param>
     /// <param name="serviceInfoService">Service information service used for service center messages.</param>
     private async Task Handle(
         HttpContext context,
         WebsocketClient socketClient,
-        IConfigService configService,
+        INodeSnapshotStore snapshotStore,
         IRegisterCenterService registerCenterService,
         IServiceInfoService serviceInfoService)
     {
         var messageHandlers =
-            new WebsocketMessageHandlers(configService, registerCenterService, serviceInfoService);
+            new WebsocketMessageHandlers(snapshotStore, registerCenterService, serviceInfoService);
         var buffer = new byte[1024 * 2];
+        var registryFailureLogged = false;
         WebSocketReceiveResult result;
         do
         {
@@ -167,7 +169,21 @@ public class WebsocketHandlerMiddleware
 
             foreach (var messageHandlersMessageHandler in messageHandlers.MessageHandlers)
                 if (messageHandlersMessageHandler.Hit(context.Request))
-                    await messageHandlersMessageHandler.Handle(message, context.Request, socketClient);
+                    try
+                    {
+                        await messageHandlersMessageHandler.Handle(message, context.Request, socketClient);
+                    }
+                    catch (Exception exception) when (message.StartsWith("s:", StringComparison.Ordinal) &&
+                                                      exception is not WebSocketException)
+                    {
+                        // Service registry messages need the database. Their failure must not close the
+                        // connection, because the same connection delivers configuration updates.
+                        if (!registryFailureLogged)
+                            _logger.LogWarning(exception,
+                                "Service registry message from client {ClientId} could not be handled.",
+                                socketClient.Id);
+                        registryFailureLogged = true;
+                    }
         } while (!result.CloseStatus.HasValue);
 
         _logger.LogInformation(

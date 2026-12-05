@@ -74,13 +74,22 @@ AgileConfig support most popular databases.
 
 #### Database outage recovery
 
-Database initialization retries with exponential backoff (2 to 30 seconds). Until initialization succeeds, business endpoints return HTTP `503` with `Retry-After`; the node does not invent environment settings or bypass authentication. `GET /health/live` is database-independent and suitable for container liveness checks; HTTP `200` does not imply configuration availability. Node and registry monitoring are hosted background services: failed rounds are retried, and shutdown cancels HTTP checks and waits for outstanding work.
+Database initialization retries with exponential backoff (2 to 30 seconds). Until initialization succeeds, management and service registry endpoints return HTTP `503` with `Retry-After`; the node does not invent environment settings or bypass authentication. Configuration clients are not held back by this, see the configuration snapshot below. `GET /health/live` is database-independent and suitable for container liveness checks; HTTP `200` does not imply configuration availability. Node and registry monitoring are hosted background services: failed rounds are retried, and shutdown cancels HTTP checks and waits for outstanding work.
 
 Repository calls share a circuit per database connection, including environments using that same connection. After 3 consecutive connectivity failures, the circuit rejects calls for 10 seconds, then admits one recovery probe. Syntax/constraint errors and request cancellation do not trip it. Database writes are never automatically retried.
 
 Configure `databaseResilience:failureThreshold` (default `3`), `databaseResilience:breakSeconds` (default `10`), and `serviceHealthCheckRecoveryGraceSeconds` (default `60`); all must be positive. For Docker, replace `:` with `__`. During the startup/recovery grace period, heartbeat expiry cannot mark services unhealthy or remove them; active HTTP health checks still run. Allow enough time for clients to reconnect and send heartbeats.
 
-These protections do not provide offline server snapshots or guarantee configuration reads during an outage. Use database HA and client caches as well. In-flight database calls remain subject to provider connection/command timeouts.
+In-flight database calls remain subject to provider connection/command timeouts. Use database HA as well: nothing can be published while the database is down.
+
+#### Configuration snapshot
+
+A node keeps the published configuration, the enabled applications and their secrets as one snapshot, in memory and in a local directory. Reading configuration, authenticating clients and checking versions use only the snapshot and never the database, so clients keep receiving the last published configuration while the database is unavailable. A node restarted during an outage serves the same data as long as its snapshot directory is still there.
+
+- After a release, a rollback or an application change the node updates the snapshot at once and tells the affected clients to reload. It also compares the snapshot with the database every `node:syncIntervalSeconds` seconds (default `30`, must be positive).
+- While the database is unavailable, management and service registry endpoints return HTTP `503`.
+- `GET /health/ready` returns HTTP `200` once a snapshot is loaded and is suitable for readiness checks.
+- `node:snapshotDir` (default `data/snapshot`, relative to the working directory) holds published configuration and application secrets in plain text. Protect it like the database file. In containers, mount it on a persistent volume; otherwise a recreated container cannot serve clients until the database is reachable.
 dbprovider :   
 sqlserver = SqlServer   
 mysql = MySql   

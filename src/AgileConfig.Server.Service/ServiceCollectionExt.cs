@@ -25,13 +25,13 @@ public static class ServiceCollectionExt
         sc.AddScoped<ISettingService, SettingService>();
         sc.AddScoped<ISysLogService, SysLogService>();
         sc.AddScoped<IAppBasicAuthService, AppBasicAuthService>();
+        sc.AddScoped<INodeSnapshotBuilder, NodeSnapshotBuilder>();
         sc.AddScoped<IAdmBasicAuthService, AdmBasicAuthService>();
         sc.AddScoped<IUserService, UserService>();
         sc.AddScoped<IPermissionService, PermissionService>();
         sc.AddScoped<IRoleService, RoleService>();
         sc.AddScoped<IRegisterCenterService, RegisterCenterService>();
 
-        sc.AddScoped<ConfigStatusUpdateEventHandlersRegister>();
         sc.AddScoped<ServiceInfoStatusUpdateEventHandlersRegister>();
         sc.AddScoped<SystemEventHandlersRegister>();
     }
