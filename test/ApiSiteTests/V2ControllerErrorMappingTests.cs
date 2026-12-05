@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.Threading.Tasks;
 using AgileConfig.Server.Application;
 using AgileConfig.Server.Application.Configurations;
@@ -8,7 +7,6 @@ using AgileConfig.Server.Apisite.Controllers.api.v2.Models;
 using AgileConfig.Server.Data.Entity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -18,20 +16,6 @@ namespace ApiSiteTests;
 [TestClass]
 public sealed class V2ControllerErrorMappingTests
 {
-    [TestMethod]
-    public async Task DeleteNode_WhenForbidden_Returns403()
-    {
-        var service = new Mock<INodeManagementService>();
-        service.Setup(x => x.DeleteAsync("http://node", default))
-            .ReturnsAsync(ApplicationResult.Failure(ApplicationError.Forbidden));
-        var controller = Initialize(new NodesController(service.Object));
-        var nodeId = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes("http://node"));
-
-        var result = await controller.Delete(nodeId);
-
-        Assert.AreEqual(StatusCodes.Status403Forbidden, ((ObjectResult)result).StatusCode);
-    }
-
     [TestMethod]
     public async Task UpdateApplication_WhenPersistenceFails_Returns500()
     {

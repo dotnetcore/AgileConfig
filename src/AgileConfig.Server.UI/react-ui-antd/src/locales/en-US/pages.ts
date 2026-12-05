@@ -237,7 +237,6 @@ export default {
   'pages.configs.select_at_least_one_env': 'Please select at least one environment',
   'pages.configs.syncing': 'Syncing',
   'pages.configs.sync_success': 'Sync Success!',
-  'pages.home.add_now': 'Add Now',
   'pages.configs.rollback_warning': 'Note: This operation will clear all current pending configuration items',
   'pages.configs.sync_failed': 'Sync failed',
   'pages.configs.sync_from_to': 'Sync configurations from current {env} environment to:',
@@ -334,8 +333,6 @@ export default {
   'pages.role.permissions.CONFIG_DELETE': 'Config Delete',
   'pages.role.permissions.CONFIG_PUBLISH': 'Config Publish',
   'pages.role.permissions.CONFIG_OFFLINE': 'Config Offline',
-  'pages.role.permissions.NODE_ADD': 'Node Add',
-  'pages.role.permissions.NODE_DELETE': 'Node Delete',
   'pages.role.permissions.CLIENT_READ': 'Client View',
   'pages.role.permissions.CLIENT_DISCONNECT': 'Disconnect Client',
   'pages.role.permissions.USER_ADD': 'User Add',
@@ -376,8 +373,6 @@ export default {
   'pages.node.confirm_delete': 'Are you sure to delete node',
 
   // Home Page
-  'pages.home.empty_node_confirm': 'Node list is empty, add current node',
-  'pages.home.to_node_list': 'to node list?',
   'pages.home.summary.apps': 'Apps',
   'pages.home.summary.configs': 'Configs',
   'pages.home.summary.nodes': 'Nodes',
@@ -414,24 +409,27 @@ export default {
   'pages.services.alarmUrl.placeholder': 'Please enter alarm URL',
 
   // Nodes management
-  'pages.nodes.title': 'Node Management',
-  'pages.nodes.address': 'Address',
-  'pages.nodes.remark': 'Remark',
+  'pages.nodes.title': 'Nodes',
+  'pages.nodes.address': 'Source Address',
   'pages.nodes.status': 'Status',
   'pages.nodes.statusOffline': 'Offline',
   'pages.nodes.statusOnline': 'Online',
-  'pages.nodes.lastEchoTime': 'Last Response Time',
-  'pages.nodes.createTime': 'Create Time',
   'pages.nodes.operation': 'Actions',
-  'pages.nodes.delete': 'Delete',
-  'pages.nodes.new': 'New Node',
-  'pages.nodes.confirmDelete': 'Delete Node',
-  'pages.nodes.confirmDeleteContent': 'Are you sure to delete this node?',
   'pages.nodes.reloadAll': 'Reload All',
-  'pages.nodes.reloadAllContent': 'Notify all clients to reload configuration?',
-  'pages.nodes.addressRequired': 'Address is required',
-  'pages.nodes.addressPlaceholder': 'Please enter node address',
-  'pages.nodes.remarkPlaceholder': 'Please enter remark',
+  'pages.nodes.reloadAllContent': 'Notify all clients of every node to reload configuration?',
+  'pages.nodes.tooltip': 'The management node and the connected service nodes. A service node is listed while it is connected to the management node.',
+  'pages.nodes.role': 'Role',
+  'pages.nodes.roleManagement': 'Management Node',
+  'pages.nodes.roleService': 'Service Node',
+  'pages.nodes.id': 'Node ID',
+  'pages.nodes.snapshotVersion': 'Snapshot Version',
+  'pages.nodes.clientCount': 'Clients',
+  'pages.nodes.clientCountTooltip': 'Reported periodically by service nodes; may lag',
+  'pages.nodes.connectedAt': 'Connected At',
+  'pages.nodes.lastHeartbeatAt': 'Last Heartbeat',
+  'pages.nodes.lastReportAt': 'Last Report',
+  'pages.nodes.reload': 'Reload Clients',
+  'pages.nodes.reloadContent': 'Notify all clients of this node to reload configuration?',
 
   // Text Editor
   'pages.configs.textEditor.title': 'Edit by TEXT View',
@@ -448,7 +446,6 @@ export default {
   'pages.configs.import_fail': 'Import failed, please try again!',
 
   // Home page
-  'pages.home.consoleNode': 'Console Node',
   'pages.home.recentVisit': 'Recent Visits',
 
 };

@@ -12,6 +12,7 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 /// <summary>
 ///     A service node connected to the management node's node channel.
 /// </summary>
+/// <param name="LastHeartbeatAt">When the last message of any type was received from the node.</param>
 public sealed record ConnectedServiceNode(
     string ConnectionId,
     string NodeId,
@@ -19,51 +20,142 @@ public sealed record ConnectedServiceNode(
     int ClientCount,
     string RemoteIp,
     DateTimeOffset ConnectedAt,
-    DateTimeOffset? LastReportAt);
+    DateTimeOffset? LastReportAt,
+    DateTimeOffset LastHeartbeatAt);
+
+public enum NodeRequestFailure
+{
+    /// <summary>No connected service node has this id.</summary>
+    NotConnected,
+
+    /// <summary>The node disconnected before answering, or the request could not be sent.</summary>
+    Disconnected,
+
+    /// <summary>The node did not answer within <see cref="NodeSyncHub.RequestTimeout" />.</summary>
+    TimedOut
+}
+
+public sealed class NodeRequestException(NodeRequestFailure failure, string nodeId, Exception innerException = null)
+    : Exception($"Request to service node {nodeId} failed: {failure}.", innerException)
+{
+    public NodeRequestFailure Failure { get; } = failure;
+}
 
 /// <summary>
-///     Management node side of the node channel: the connected service nodes and change notifications to them.
-///     Kept in memory only.
+///     Management node side of the node channel: the connected service nodes, change notifications to them and
+///     requests about their clients. Kept in memory only.
 /// </summary>
 public sealed class NodeSyncHub(ILogger<NodeSyncHub> logger)
 {
     private readonly ConcurrentDictionary<string, Connection> _connections = new();
+    private long _sequence;
 
-    public IReadOnlyList<ConnectedServiceNode> Nodes => _connections.Values.Select(x => x.Info).ToList();
+    /// <summary>How long <see cref="RequestAsync" /> waits for the service node to answer.</summary>
+    public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    ///     Service nodes that have identified themselves. When a node reconnects before its old connection is
+    ///     noticed as closed, only the newest connection is listed.
+    /// </summary>
+    public IReadOnlyList<ConnectedServiceNode> Nodes => Identified().Select(x => x.Info).ToList();
 
     internal Connection Add(WebSocket socket, string remoteIp)
     {
-        var connection = new Connection(socket, new ConnectedServiceNode(Guid.NewGuid().ToString("N"), null, null, 0,
-            remoteIp, DateTimeOffset.UtcNow, null));
+        var now = DateTimeOffset.UtcNow;
+        var connection = new Connection(socket, Interlocked.Increment(ref _sequence),
+            new ConnectedServiceNode(Guid.NewGuid().ToString("N"), null, null, 0, remoteIp, now, null, now));
         _connections[connection.Info.ConnectionId] = connection;
         return connection;
     }
 
     internal void Remove(Connection connection)
     {
+        connection.Close();
         if (_connections.TryRemove(connection.Info.ConnectionId, out _))
             logger.LogInformation("Service node {NodeId} ({RemoteIp}) disconnected from the node channel.",
                 connection.Info.NodeId, connection.Info.RemoteIp);
+
+        foreach (var pending in connection.Pending)
+            if (connection.Pending.TryRemove(pending.Key, out var request))
+                request.TrySetException(new NodeRequestException(NodeRequestFailure.Disconnected,
+                    connection.Info.NodeId));
+    }
+
+    /// <summary>Records that a message arrived from the node.</summary>
+    internal void Touch(Connection connection)
+    {
+        connection.Info = connection.Info with { LastHeartbeatAt = DateTimeOffset.UtcNow };
     }
 
     internal void Report(Connection connection, NodeSyncMessage report)
     {
         var previous = connection.Info;
+        var now = DateTimeOffset.UtcNow;
         connection.Info = previous with
         {
             NodeId = report.NodeId,
             SnapshotVersion = report.Version,
             ClientCount = report.ClientCount,
-            LastReportAt = DateTimeOffset.UtcNow
+            LastReportAt = now,
+            LastHeartbeatAt = now
         };
         if (previous.NodeId != report.NodeId)
             logger.LogInformation("Service node {NodeId} ({RemoteIp}) connected to the node channel.", report.NodeId,
                 previous.RemoteIp);
     }
 
+    internal void Respond(Connection connection, NodeSyncMessage response)
+    {
+        if (response.RequestId != null && connection.Pending.TryRemove(response.RequestId, out var request))
+            request.TrySetResult(response);
+    }
+
     internal Task SendAsync(Connection connection, NodeSyncMessage message, CancellationToken cancellationToken)
     {
         return NodeSyncChannel.SendAsync(connection.Socket, connection.SendLock, message, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Sends a request to the service node and waits for its response. Throws
+    ///     <see cref="NodeRequestException" /> when the node is not connected, disconnects or does not answer in
+    ///     time.
+    /// </summary>
+    public async Task<NodeSyncMessage> RequestAsync(string nodeId, NodeSyncMessage request,
+        CancellationToken cancellationToken = default)
+    {
+        var connection = Find(nodeId) ??
+                         throw new NodeRequestException(NodeRequestFailure.NotConnected, nodeId);
+
+        request.Type = NodeSyncMessage.RequestType;
+        request.RequestId = Guid.NewGuid().ToString("N");
+        var response = new TaskCompletionSource<NodeSyncMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.Pending[request.RequestId] = response;
+        try
+        {
+            // Remove may have run before the request was registered.
+            if (connection.IsClosed)
+                throw new NodeRequestException(NodeRequestFailure.Disconnected, nodeId);
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(RequestTimeout);
+            try
+            {
+                await SendAsync(connection, request, timeout.Token);
+                return await response.Task.WaitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new NodeRequestException(NodeRequestFailure.TimedOut, nodeId);
+            }
+            catch (Exception exception) when (exception is not (OperationCanceledException or NodeRequestException))
+            {
+                throw new NodeRequestException(NodeRequestFailure.Disconnected, nodeId, exception);
+            }
+        }
+        finally
+        {
+            connection.Pending.TryRemove(request.RequestId, out _);
+        }
     }
 
     /// <summary>
@@ -89,17 +181,43 @@ public sealed class NodeSyncHub(ILogger<NodeSyncHub> logger)
         }));
     }
 
-    internal sealed class Connection(WebSocket socket, ConnectedServiceNode info)
+    private Connection Find(string nodeId)
+    {
+        return nodeId == null ? null : Identified().FirstOrDefault(x => x.Info.NodeId == nodeId);
+    }
+
+    private IEnumerable<Connection> Identified()
+    {
+        return _connections.Values
+            .Where(x => x.Info.NodeId != null)
+            .GroupBy(x => x.Info.NodeId)
+            .Select(x => x.MaxBy(connection => connection.Sequence));
+    }
+
+    internal sealed class Connection(WebSocket socket, long sequence, ConnectedServiceNode info)
     {
         private ConnectedServiceNode _info = info;
+        private int _closed;
 
         public WebSocket Socket { get; } = socket;
         public SemaphoreSlim SendLock { get; } = new(1, 1);
+
+        /// <summary>Order in which connections were accepted; the newest wins for a node id.</summary>
+        public long Sequence { get; } = sequence;
+
+        public ConcurrentDictionary<string, TaskCompletionSource<NodeSyncMessage>> Pending { get; } = new();
+
+        public bool IsClosed => Volatile.Read(ref _closed) == 1;
 
         public ConnectedServiceNode Info
         {
             get => Volatile.Read(ref _info);
             set => Volatile.Write(ref _info, value);
+        }
+
+        public void Close()
+        {
+            Interlocked.Exchange(ref _closed, 1);
         }
     }
 }

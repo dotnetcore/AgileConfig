@@ -52,7 +52,8 @@ public class DatabaseMaintenanceTests
     }
 
     [TestMethod]
-    public async Task NodeWorker_RetriesFailedRounds_UsesFreshScopes_AndStopsInFlightWork()
+    public async Task RegistryMonitor_RetriesFailedRounds_UsesFreshScopes_AndStopsInFlightWork()
+
     {
         var state = new InitializationState();
         state.MarkReady();
@@ -65,18 +66,18 @@ public class DatabaseMaintenanceTests
         {
             _.GetRequiredService<DisposalMarker>();
             var round = Interlocked.Increment(ref rounds);
-            var proxy = new Mock<IRemoteServerNodeProxy>();
-            proxy.Setup(x => x.TestEchoAsync(It.IsAny<CancellationToken>())).Returns(async (CancellationToken token) =>
+            var check = new Mock<IServiceHealthCheckService>();
+            check.Setup(x => x.CheckAsync(It.IsAny<CancellationToken>())).Returns(async (CancellationToken token) =>
             {
                 if (round == 1) throw new TimeoutException();
                 secondRound.TrySetResult();
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
             });
-            return proxy.Object;
+            return check.Object;
         });
         using var provider = services.BuildServiceProvider();
-        using var worker = new NodeMonitorService(provider.GetRequiredService<IServiceScopeFactory>(), state,
-            new FastRetryTimeProvider(), NullLogger<NodeMonitorService>.Instance);
+        using var worker = new RegistryMonitorService(provider.GetRequiredService<IServiceScopeFactory>(), state,
+            new FastRetryTimeProvider(), NullLogger<RegistryMonitorService>.Instance, Global.Config);
         await worker.StartAsync(CancellationToken.None);
         await secondRound.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.AreEqual(1, Volatile.Read(ref disposedScopes));
@@ -266,27 +267,6 @@ public class DatabaseMaintenanceTests
             });
         await Assert.ThrowsAsync<OperationCanceledException>(() => checker.CheckAsync(cancellation.Token));
         services.Verify(x => x.UpdateServiceStatus(It.IsAny<ServiceInfo>(), ServiceStatus.Unhealthy), Times.Never);
-    }
-
-    [TestMethod]
-    public async Task NodeEcho_DoesNotMarkNodeOfflineWhenShutdownCancelsTheHttpRequest()
-    {
-        using var cancellation = new CancellationTokenSource();
-        var node = new ServerNode { Id = "http://node", Status = NodeStatus.Online };
-        var nodes = new Mock<IServerNodeService>();
-        nodes.Setup(x => x.GetAllNodesAsync()).ReturnsAsync(new List<ServerNode> { node });
-        nodes.Setup(x => x.GetAsync(node.Id)).ReturnsAsync(node);
-        var http = new Mock<IRestClient>();
-        http.Setup(x => x.GetAsync("http://node/home/echo", It.IsAny<CancellationToken>())).Returns(() =>
-        {
-            cancellation.Cancel();
-            return Task.FromCanceled<HttpResponseMessage>(cancellation.Token);
-        });
-        var proxy = new RemoteServerNodeProxy(NullLoggerFactory.Instance, http.Object, nodes.Object,
-            Mock.Of<ISysLogService>());
-        await Assert.ThrowsAsync<OperationCanceledException>(() => proxy.TestEchoAsync(cancellation.Token));
-        Assert.AreEqual(NodeStatus.Online, node.Status);
-        nodes.Verify(x => x.UpdateAsync(It.IsAny<ServerNode>()), Times.Never);
     }
 
     private static ServiceInfo Client(string id, DateTime heartbeat) => new()

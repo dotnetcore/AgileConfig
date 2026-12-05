@@ -78,7 +78,9 @@ public class Startup
         // Registered as instances so every service provider built from this collection (the event bus builds its
         // own) shares one snapshot and one set of connected clients.
         services.AddSingleton<INodeSnapshotStore>(new NodeSnapshotStore());
-        services.AddSingleton<IWebsocketCollection>(new WebsocketCollection());
+        var websockets = new WebsocketCollection();
+        services.AddSingleton<IWebsocketCollection>(websockets);
+        services.AddSingleton<IClientBroadcaster>(websockets);
         services.AddSingleton(sp => new NodeSnapshotFileStore(Path.GetFullPath(
             Configuration["node:snapshotDir"] is { Length: > 0 } directory ? directory : "data/snapshot",
             sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath)));
@@ -130,9 +132,9 @@ public class Startup
         services.AddSingleton(new NodeSyncHub(_loggerFactory.CreateLogger<NodeSyncHub>()));
         services.AddSingleton<NodeSnapshotRefresher>();
         services.AddSingleton<INodeSnapshotRefresher>(sp => sp.GetRequiredService<NodeSnapshotRefresher>());
+        services.AddSingleton<INodeDirectory, NodeDirectory>();
         services.AddHostedService<NodeSnapshotService>();
         services.AddHostedService<InitService>();
-        services.AddHostedService<NodeMonitorService>();
         services.AddHostedService<RegistryMonitorService>();
         services.AddAntiforgery(o => o.SuppressXFrameOptionsHeader = true);
 

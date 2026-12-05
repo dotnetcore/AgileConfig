@@ -7,16 +7,6 @@ test('an administrator can publish a configuration from the hosted management UI
   const key = `e2e.key.${suffix}`;
   const value = `value-${suffix}`;
 
-  const login = await request.post('/admin/jwt/login', {
-    data: { userName: 'admin', password: 'e2e-admin-password' },
-  });
-  await expect(login).toBeOK();
-  const { token } = await login.json();
-  const addNode = await request.post('/ServerNode/Add', {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { address: 'http://127.0.0.1:5187', remark: 'E2E local node' },
-  });
-  await expect(addNode).toBeOK();
 
   await page.goto('/ui#/user/login');
   await page.getByRole('textbox', { name: 'Username', exact: true }).fill('admin');

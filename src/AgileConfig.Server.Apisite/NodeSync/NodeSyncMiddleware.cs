@@ -126,7 +126,9 @@ public sealed class NodeSyncMiddleware(
             {
                 var message = await NodeSyncChannel.ReceiveAsync(socket, stopping.Token);
                 if (message == null) break;
+                hub.Touch(connection);
                 if (message.Type == NodeSyncMessage.ReportType) hub.Report(connection, message);
+                else if (message.Type == NodeSyncMessage.ResponseType) hub.Respond(connection, message);
             }
         }
         catch (Exception exception) when (exception is OperationCanceledException or WebSocketException)

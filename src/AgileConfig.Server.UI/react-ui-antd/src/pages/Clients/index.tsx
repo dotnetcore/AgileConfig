@@ -6,6 +6,7 @@ import { Button, message, Modal } from 'antd';
 import React, { useRef } from 'react';
 import { useIntl } from '@umijs/max';
 import { queryNodes } from '../Nodes/service';
+import { NodeItem } from '../Nodes/data';
 import { queryClients, reloadClientConfigs, clientOffline } from './service';
 const { confirm } = Modal;
 
@@ -53,15 +54,12 @@ const clients: React.FC = () => {
 
   const getNodesForSelect = async () => {
     const result = await queryNodes();
-    const arr: any[] = [];
-    result.data.forEach((x: { address: string }) => {
-      arr.push({
-        value: x.address,
-        label: x.address,
-      });
-    });
-
-    return arr;
+    return (result.data as NodeItem[]).map((x) => ({
+      value: x.id,
+      label: x.role === 'management'
+        ? `${x.id} (${intl.formatMessage({ id: 'pages.nodes.roleManagement' })})`
+        : x.id,
+    }));
   };
 
   const columns: ProColumns[] = [

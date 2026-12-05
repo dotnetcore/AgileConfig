@@ -435,62 +435,6 @@ public class CancelEditConfigSomeConfig : IEventHandler<CancelEditConfigSomeSucc
     }
 }
 
-public class AddNodeEventHandler : IEventHandler<AddNodeSuccessful>
-{
-    private readonly ISysLogService _sysLogService;
-
-    public AddNodeEventHandler(ISysLogService sysLogService)
-    {
-        _sysLogService = sysLogService;
-    }
-
-    public async Task Handle(IEvent evt)
-    {
-        var evtInstance = evt as AddNodeSuccessful;
-        var userName = evtInstance.UserName;
-        var node = evtInstance.Node;
-
-        if (node != null)
-        {
-            var log = new SysLog
-            {
-                LogTime = DateTime.Now,
-                LogType = SysLogType.Normal,
-                LogText = $"User: {userName} added node: {node.Id}"
-            };
-            await _sysLogService.AddSysLogAsync(log);
-        }
-    }
-}
-
-public class DeleteNodeEventHandler : IEventHandler<DeleteNodeSuccessful>
-{
-    private readonly ISysLogService _sysLogService;
-
-    public DeleteNodeEventHandler(ISysLogService sysLogService)
-    {
-        _sysLogService = sysLogService;
-    }
-
-    public async Task Handle(IEvent evt)
-    {
-        var evtInstance = evt as DeleteNodeSuccessful;
-        var userName = evtInstance.UserName;
-        var node = evtInstance.Node;
-
-        if (node != null)
-        {
-            var log = new SysLog
-            {
-                LogTime = DateTime.Now,
-                LogType = SysLogType.Warn,
-                LogText = $"User: {userName} deleted node: {node.Id}"
-            };
-            await _sysLogService.AddSysLogAsync(log);
-        }
-    }
-}
-
 public class AddUserEventHandler : IEventHandler<AddUserSuccessful>
 {
     private readonly ISysLogService _sysLogService;

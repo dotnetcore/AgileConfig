@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Threading.Tasks;
 using AgileConfig.Server.Apisite.Websocket;
-using AgileConfig.Server.Data.Entity;
+using AgileConfig.Server.Application;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,9 +21,8 @@ public class MeterService : IMeterService
     private readonly IAppService _appService;
     private readonly IWebsocketCollection _clients;
     private readonly IConfigService _configService;
-    private readonly IRemoteServerNodeProxy _remoteServer;
+    private readonly INodeDirectory _nodeDirectory;
     private readonly IResourceMonitor _resourceMonitor;
-    private readonly IServerNodeService _serverNodeService;
     private readonly IServiceInfoService _serviceInfoService;
 
     private readonly IServiceScope _serviceScope;
@@ -52,8 +51,7 @@ public class MeterService : IMeterService
         // These are null on a service node, which has no database.
         _appService = sp.GetService<IAppService>();
         _configService = sp.GetService<IConfigService>();
-        _serverNodeService = sp.GetService<IServerNodeService>();
-        _remoteServer = sp.GetService<IRemoteServerNodeProxy>();
+        _nodeDirectory = sp.GetService<INodeDirectory>();
         _serviceInfoService = sp.GetService<IServiceInfoService>();
         try
         {
@@ -148,18 +146,10 @@ public class MeterService : IMeterService
         var services = await _serviceInfoService.GetAllServiceInfoAsync();
         _serviceCount = services.Count;
 
-        var nodes = await _serverNodeService.GetAllNodesAsync();
+        // Service node client counts are the ones they last reported over the node channel.
+        var nodes = _nodeDirectory.GetNodes();
         _serverNodeCount = nodes.Count;
-
-        var clientCount = 0;
-        foreach (var item in nodes)
-            if (item.Status == NodeStatus.Online)
-            {
-                var clientInfos = await _remoteServer.GetClientsReportAsync(item.Id);
-                clientCount += clientInfos.ClientCount;
-            }
-
-        _clientCount = clientCount;
+        _clientCount = nodes.Sum(x => x.ClientCount);
     }
 
     /// <summary>

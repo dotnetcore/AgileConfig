@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using AgileConfig.Server.Apisite.Controllers.api.Models;
+using AgileConfig.Server.Application;
 using AgileConfig.Server.Data.Entity;
 using Newtonsoft.Json;
 
@@ -86,22 +87,26 @@ public static class PublishTimelineExtension
     }
 }
 
-public static class ServerNodeExtension
+public static class NodeInfoExtension
 {
-    public static ApiNodeVM ToApiNodeVM(this ServerNode node)
+    public static ApiNodeVM ToApiNodeVM(this NodeInfo node)
     {
         if (node == null) return null;
 
         return new ApiNodeVM
         {
-            Address = node.Id,
-            Remark = node.Remark,
-            LastEchoTime = node.LastEchoTime,
-            Status = node.Status
+            Id = node.Id,
+            Role = node.Role,
+            Address = node.Address,
+            SnapshotVersion = node.SnapshotVersion,
+            ClientCount = node.ClientCount,
+            ConnectedAt = node.ConnectedAt,
+            LastHeartbeatAt = node.LastHeartbeatAt,
+            LastReportAt = node.LastReportAt,
+            Online = node.Online
         };
     }
 }
-
 public static class ServiceInfoExtension
 {
     public static ApiServiceInfoVM ToApiServiceInfoVM(this ServiceInfo serviceInfo)

@@ -100,7 +100,7 @@ public sealed class NodeSyncStatus(
 }
 
 /// <summary>
-///     Stable id of a service node, kept in the snapshot directory.
+///     Stable id of a node, kept in the snapshot directory.
 /// </summary>
 public static class NodeIdentity
 {

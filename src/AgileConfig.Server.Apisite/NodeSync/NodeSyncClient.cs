@@ -164,6 +164,8 @@ public sealed class NodeSyncClient(
                     if (message == null) break;
                     if (message.Type == NodeSyncMessage.SnapshotType && message.Version != store.Current?.Version)
                         _ = SyncQuietlyAsync(stoppingToken);
+                    else if (message.Type == NodeSyncMessage.RequestType)
+                        _ = RespondAsync(socket, message, stoppingToken);
                 }
 
                 logger.LogInformation("The management node closed the node channel; reconnecting.");
@@ -214,6 +216,25 @@ public sealed class NodeSyncClient(
         {
             logger.LogWarning(exception,
                 "The snapshot announced by the management node could not be synced; the periodic check will retry.");
+        }
+    }
+
+    /// <summary>
+    ///     Answers a request from the management node about this node's clients.
+    /// </summary>
+    private async Task RespondAsync(WebSocket socket, NodeSyncMessage request, CancellationToken stoppingToken)
+    {
+        try
+        {
+            var response = await NodeClientRequests.HandleAsync(clients, request);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await NodeSyncChannel.SendAsync(socket, _sendLock, response, timeout.Token);
+        }
+        catch (Exception exception)
+        {
+            logger.LogDebug(exception, "The response to node request {RequestId} could not be sent.",
+                request.RequestId);
         }
     }
 
