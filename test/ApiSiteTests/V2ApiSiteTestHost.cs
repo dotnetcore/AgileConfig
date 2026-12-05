@@ -11,6 +11,7 @@ using AgileConfig.Server.Common;
 using AgileConfig.Server.Data.Abstraction;
 using AgileConfig.Server.Data.Freesql;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -25,7 +26,8 @@ internal sealed class V2ApiSiteTestHost : IDisposable
     private readonly TestServer _server;
 
     public V2ApiSiteTestHost(bool previewMode = false,
-        Action<IServiceCollection> configureServices = null, bool waitForInitialization = true)
+        Action<IServiceCollection> configureServices = null, bool waitForInitialization = true,
+        Action<Dictionary<string, string>> configureSettings = null)
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "AgileConfig.V2ApiSiteTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
@@ -52,6 +54,7 @@ internal sealed class V2ApiSiteTestHost : IDisposable
             ["db:conn"] = $"Data Source={dbPath}",
             ["db:env:TEST:provider"] = "sqlite",
             ["db:env:TEST:conn"] = $"Data Source={testDbPath}",
+            ["node:snapshotDir"] = Path.Combine(_tempDirectory, "snapshot"),
             ["otlp:instanceId"] = "",
             ["otlp:logs:endpoint"] = "",
             ["otlp:logs:headers"] = "",
@@ -68,6 +71,7 @@ internal sealed class V2ApiSiteTestHost : IDisposable
             ["JwtSetting:Audience"] = "agileconfig.admin",
             ["JwtSetting:ExpireSeconds"] = "86400"
         };
+        configureSettings?.Invoke(settings);
 
         Global.Config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         Global.LoggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Warning));
@@ -86,6 +90,9 @@ internal sealed class V2ApiSiteTestHost : IDisposable
             _server.Services.GetRequiredService<InitializationState>().Ready
                 .WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
             InitializeSystemData();
+            // Configuration clients are served from the snapshot, which is first built right after initialization.
+            _server.Services.GetRequiredService<INodeSnapshotStore>().Ready
+                .WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
         }
 
         Client = _server.CreateClient();
@@ -93,6 +100,7 @@ internal sealed class V2ApiSiteTestHost : IDisposable
     }
 
     public HttpClient Client { get; }
+    public TestServer Server => _server;
     public IServiceProvider Services => _server.Services;
 
     public async Task<HttpResponseMessage> SendAsync(

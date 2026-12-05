@@ -239,6 +239,7 @@ public class AdmBasicAuthenticationEndpointsIntegrationTests
                 ["db:conn"] = $"Data Source={dbPath}",
                 ["db:env:TEST:provider"] = "sqlite",
                 ["db:env:TEST:conn"] = $"Data Source={testDbPath}",
+                ["node:snapshotDir"] = Path.Combine(_tempDirectory, "snapshot"),
                 ["otlp:instanceId"] = "",
                 ["otlp:logs:endpoint"] = "",
                 ["otlp:logs:headers"] = "",

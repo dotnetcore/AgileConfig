@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using AgileConfig.Server.Data.Entity;
-using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 
 namespace AgileConfig.Server.Application.Configurations;
 
@@ -19,31 +20,41 @@ public sealed record PublishedConfigurationSnapshot(
 
 public sealed class PublishedConfigurationQueryService : IPublishedConfigurationQueryService
 {
-    private readonly IAppService _appService;
-    private readonly IConfigService _configService;
+    private readonly INodeSnapshotStore _snapshotStore;
 
-    public PublishedConfigurationQueryService(IAppService appService, IConfigService configService)
+    public PublishedConfigurationQueryService(INodeSnapshotStore snapshotStore)
     {
-        _appService = appService ?? throw new ArgumentNullException(nameof(appService));
-        _configService = configService ?? throw new ArgumentNullException(nameof(configService));
+        _snapshotStore = snapshotStore ?? throw new ArgumentNullException(nameof(snapshotStore));
     }
 
-    public async Task<ApplicationResult<PublishedConfigurationSnapshot>> GetAsync(
+    public Task<ApplicationResult<PublishedConfigurationSnapshot>> GetAsync(
         string applicationId,
         string environment)
     {
-        var application = await _appService.GetAsync(applicationId);
-        if (application == null || !application.Enabled)
-            return ApplicationResult<PublishedConfigurationSnapshot>.Failure(ApplicationError.NotFound);
+        var snapshot = _snapshotStore.GetRequired();
+        if (snapshot.GetApp(applicationId) == null)
+            return Task.FromResult(
+                ApplicationResult<PublishedConfigurationSnapshot>.Failure(ApplicationError.NotFound));
 
-        var timelineId = await _configService.GetLastPublishTimelineVirtualIdAsyncWithCache(
-            applicationId,
-            environment);
-        var configurations = await _configService.GetPublishedConfigsByAppIdWithInheritance(
-            applicationId,
-            environment);
+        var entry = snapshot.GetEntry(applicationId, environment);
+        if (entry == null)
+        {
+            // A configured environment without an entry means its data could not be loaded, not that it is empty.
+            if (snapshot.ResolveEnvironment(environment) != null)
+                throw new NodeSnapshotUnavailableException(
+                    $"Published configuration of environment '{environment}' is not available on this node yet.");
 
-        return ApplicationResult<PublishedConfigurationSnapshot>.Success(
-            new PublishedConfigurationSnapshot(timelineId, configurations));
+            return Task.FromResult(ApplicationResult<PublishedConfigurationSnapshot>.Success(
+                new PublishedConfigurationSnapshot("", [])));
+        }
+
+        return Task.FromResult(ApplicationResult<PublishedConfigurationSnapshot>.Success(
+            new PublishedConfigurationSnapshot(entry.PublishTimelineId, entry.Configs.Select(x => new Config
+            {
+                Id = x.Id,
+                Group = x.Group,
+                Key = x.Key,
+                Value = x.Value
+            }).ToList())));
     }
 }

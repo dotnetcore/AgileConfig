@@ -10,4 +10,8 @@
 		<ProjectReference Include="..\AgileConfig.Server.Data.Entity\AgileConfig.Server.Data.Entity.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+	  <ProjectReference Include="..\AgileConfig.Server.Snapshot\AgileConfig.Server.Snapshot.csproj" />
+	</ItemGroup>
+
 </Project>
