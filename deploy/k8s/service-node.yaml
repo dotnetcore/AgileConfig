@@ -33,6 +33,11 @@ spec:
                 secretKeyRef:
                   name: agileconfig
                   key: node-token
+            # Node id shown on the console's node page: the pod name, unique among running pods.
+            - name: node__id
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             # Stop serving (503) when the snapshot could not be confirmed with the management node for
             # this many seconds. 0 keeps serving the last snapshot without limit.
             - name: node__snapshotMaxStaleSeconds

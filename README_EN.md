@@ -106,6 +106,7 @@ A node keeps the published configuration, the enabled applications and their sec
 - While the database is unavailable, management and service registry endpoints return HTTP `503`.
 - `GET /health/ready` returns HTTP `200` once a snapshot is loaded and is suitable for readiness checks.
 - `node:snapshotDir` (default `data/snapshot`, relative to the working directory) holds published configuration and application secrets in plain text. Protect it like the database file. In containers, mount it on a persistent volume; otherwise a recreated container cannot serve clients until the database is reachable.
+- The directory keeps the current snapshot and the one before it. Snapshot files are named `snapshot-<generated at>-<version>`, where the time is when the management node generated the snapshot, in UTC as `yyyyMMddHHmmss`, and the version is the hash of the snapshot content. The `CURRENT` file names the snapshot in use.
 
 #### Management node and service nodes
 
@@ -116,7 +117,8 @@ A node keeps the published configuration, the enabled applications and their sec
 | --- | --- | --- |
 | `node:upstream` | empty | http/https address of the management node. When set, this node is a service node |
 | `node:token` | empty | Sync token shared by the management node and its service nodes. Required on a service node; without it the management node does not expose the sync endpoints |
-| `node:snapshotDir` | `data/snapshot` | Snapshot directory, relative to the working directory (`/app/data/snapshot` in the Docker image). Also holds the `node-id` file |
+| `node:id` | empty | Node id, shown in the node list. 1 to 253 ASCII letters, digits, `.`, `-` or `_`, starting and ending with a letter or digit, so a Kubernetes pod name or a host name fits; surrounding whitespace is ignored and any other value stops the node from starting. Empty: an id is generated on first start and kept in the `node-id` file of the snapshot directory |
+| `node:snapshotDir` | `data/snapshot` | Snapshot directory, relative to the working directory (`/app/data/snapshot` in the Docker image). Also holds the generated `node-id` file |
 | `node:syncIntervalSeconds` | `30` | Snapshot check interval in seconds: against the database on the management node, against the management node on a service node. Must be positive |
 | `node:snapshotMaxStaleSeconds` | `0` | Service node only. When the snapshot was not confirmed with the management node for longer than this, client reads and `GET /health/ready` return `503`. `0` means no limit |
 
@@ -127,8 +129,9 @@ How a service node syncs:
 - The service node keeps a WebSocket channel to the management node, which tells it to sync as soon as its snapshot changes. Independently of the channel the service node checks every `node:syncIntervalSeconds` seconds and retries failures with backoff.
 - While the management node is unavailable, a service node keeps serving the last synced snapshot, also after a restart. With `node:snapshotMaxStaleSeconds` set it stops serving once that time has passed, and resumes after it has synced with the management node again.
 - Until a service node has its first snapshot, `GET /health/ready` and client reads return `503`.
-- The node page of the admin console is a read-only list of the management node and the service nodes currently connected over `/nodesync/ws`: role, node id, source address, snapshot version, client count, connection time, and last heartbeat and report times. A service node disappears from the list when it disconnects; nodes cannot be added or removed by hand. The node id is kept in the `node-id` file in the snapshot directory.
-- A service node reports its snapshot version and client count when it connects, after each sync and every `node:syncIntervalSeconds` seconds, so counts in the list may lag slightly.
+- The node page of the admin console is a read-only list of the management node and the service nodes currently connected over `/nodesync/ws`: role, node id, snapshot version, connection time and last heartbeat time. The node APIs (`GET /api/node`, `GET /api/v2/nodes`) also return the source address, the client count and the last report time. A service node disappears from the list when it disconnects; nodes cannot be added or removed by hand.
+- Every node needs its own id (`node:id`, or the generated one). The management node refuses a service node on the node channel when it uses the management node's id, or an id held by another service node that is still connected. Both nodes log an error; the refused node keeps syncing the snapshot and serving its clients, but is not listed, and retries with backoff. Each service node process sends an instance id generated at startup, so a reconnect of the same process replaces its earlier connection. Another process gets an id once the connection holding it has been silent for 90 seconds, so a service node that crashed and restarted under the same id is listed again within that time.
+- A service node reports its snapshot version and client count when it connects, after each sync, every `node:syncIntervalSeconds` seconds and at least every 30 seconds, so counts in the API may lag slightly.
 - The clients page lists the clients of service nodes and sends reload and offline actions to them over the node channel; clients of the management node are handled in process. If the target node is not connected or does not answer, the action fails at once.
 
 #### Behavior during outages

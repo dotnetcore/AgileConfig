@@ -19,6 +19,7 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 /// </summary>
 public sealed class NodeSyncClient(
     NodeSyncOptions options,
+    NodeIdentity identity,
     INodeSyncTransport transport,
     INodeSnapshotStore store,
     NodeSnapshotFileStore files,
@@ -33,15 +34,20 @@ public sealed class NodeSyncClient(
     private readonly SemaphoreSlim _syncGate = new(1, 1);
     private WebSocket _channel;
 
-    public string NodeId { get; private set; }
+    public string NodeId => identity.NodeId;
+
+    /// <summary>
+    ///     Id of this process, sent with every report so the management node can tell a reconnect of this node from
+    ///     another node using the same node id.
+    /// </summary>
+    public string InstanceId { get; } = Guid.NewGuid().ToString("N");
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        NodeId = NodeIdentity.LoadOrCreate(files.Directory, logger);
         NodeSnapshotFiles.LoadFromDisk(store, files, logger);
         status.Load();
-        logger.LogInformation("Service node {NodeId} syncs its configuration snapshot from {Upstream}.", NodeId,
-            options.Upstream);
+        logger.LogInformation("Service node {NodeId} ({NodeIdSource}) syncs its configuration snapshot from {Upstream}.",
+            NodeId, options.NodeId == null ? "generated" : "node:id", options.Upstream);
         return base.StartAsync(cancellationToken);
     }
 
@@ -159,9 +165,11 @@ public sealed class NodeSyncClient(
     private async Task ChannelAsync(CancellationToken stoppingToken)
     {
         var failures = 0;
+        var refusals = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
             WebSocket socket = null;
+            using var connected = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             try
             {
                 socket = await transport.ConnectAsync(options.ChannelUri, options.Token, stoppingToken);
@@ -169,7 +177,9 @@ public sealed class NodeSyncClient(
                 failures = 0;
                 logger.LogInformation("Connected to the node channel of {Upstream}.", options.Upstream);
                 await ReportAsync(stoppingToken);
+                _ = HeartbeatAsync(connected.Token);
 
+                var refused = false;
                 while (true)
                 {
                     var message = await NodeSyncChannel.ReceiveAsync(socket, stoppingToken);
@@ -178,9 +188,21 @@ public sealed class NodeSyncClient(
                         _ = SyncQuietlyAsync(stoppingToken);
                     else if (message.Type == NodeSyncMessage.RequestType)
                         _ = RespondAsync(socket, message, stoppingToken);
+                    else if (message.Type == NodeSyncMessage.RefusedType)
+                    {
+                        refused = true;
+                        logger.LogError(
+                            "The management node refused service node {NodeId} on the node channel: {Reason} The node keeps syncing its snapshot but is not listed on the management node; retrying.",
+                            NodeId, message.Error);
+                    }
                 }
 
-                logger.LogInformation("The management node closed the node channel; reconnecting.");
+                if (refused) refusals++;
+                else
+                {
+                    refusals = 0;
+                    logger.LogInformation("The management node closed the node channel; reconnecting.");
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -195,6 +217,7 @@ public sealed class NodeSyncClient(
             }
             finally
             {
+                await connected.CancelAsync();
                 Interlocked.CompareExchange(ref _channel, null, socket);
                 if (socket != null)
                 {
@@ -205,13 +228,32 @@ public sealed class NodeSyncClient(
 
             try
             {
-                await Task.Delay(DatabaseMaintenanceService.RetryDelay(Math.Max(1, failures)), timeProvider,
-                    stoppingToken);
+                await Task.Delay(DatabaseMaintenanceService.RetryDelay(Math.Max(1, failures + refusals)),
+                    timeProvider, stoppingToken);
             }
             catch (OperationCanceledException)
             {
                 break;
             }
+        }
+    }
+
+    /// <summary>
+    ///     Reports while the node channel is connected, so the management node keeps hearing from this node whatever
+    ///     <c>node:syncIntervalSeconds</c> is.
+    /// </summary>
+    private async Task HeartbeatAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(NodeSyncOptions.HeartbeatInterval, timeProvider, cancellationToken);
+                await ReportAsync(cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 
@@ -266,6 +308,7 @@ public sealed class NodeSyncClient(
             {
                 Type = NodeSyncMessage.ReportType,
                 NodeId = NodeId,
+                InstanceId = InstanceId,
                 Version = store.Current?.Version,
                 ClientCount = clients.Count
             }, timeout.Token);

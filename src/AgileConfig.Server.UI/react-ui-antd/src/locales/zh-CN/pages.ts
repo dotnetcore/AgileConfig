@@ -408,7 +408,6 @@ export default {
 
   // Node Management
   'pages.nodes.title': '节点',
-  'pages.nodes.address': '来源地址',
   'pages.nodes.status': '状态',
   'pages.nodes.statusOffline': '离线',
   'pages.nodes.statusOnline': '在线',
@@ -421,11 +420,8 @@ export default {
   'pages.nodes.roleService': '服务节点',
   'pages.nodes.id': '节点标识',
   'pages.nodes.snapshotVersion': '快照版本',
-  'pages.nodes.clientCount': '客户端数',
-  'pages.nodes.clientCountTooltip': '服务节点定期上报，可能有延迟',
   'pages.nodes.connectedAt': '连接时间',
   'pages.nodes.lastHeartbeatAt': '最后心跳时间',
-  'pages.nodes.lastReportAt': '最后上报时间',
   'pages.nodes.reload': '刷新客户端',
   'pages.nodes.reloadContent': '通知该节点上的所有客户端重新加载配置？',
 

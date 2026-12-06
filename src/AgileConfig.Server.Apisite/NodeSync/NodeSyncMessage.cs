@@ -13,7 +13,9 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 
 /// <summary>
 ///     Message on the node channel. The management node sends <c>snapshot</c> with its current version; a service
-///     node sends <c>report</c> with its id, snapshot version and number of connected clients.
+///     node sends <c>report</c> with its id, instance id, snapshot version and number of connected clients. A
+///     service node whose report cannot be accepted, for example because its id is already in use, gets
+///     <c>refused</c> with the reason in <see cref="Error" /> and the channel is closed.
 ///     The management node also sends <c>request</c> messages about the service node's clients, which the service
 ///     node answers with a <c>response</c> carrying the same <see cref="RequestId" />.
 /// </summary>
@@ -21,6 +23,7 @@ public sealed class NodeSyncMessage
 {
     public const string SnapshotType = "snapshot";
     public const string ReportType = "report";
+    public const string RefusedType = "refused";
     public const string RequestType = "request";
     public const string ResponseType = "response";
 
@@ -36,6 +39,13 @@ public sealed class NodeSyncMessage
     public string Type { get; set; }
     public string Version { get; set; }
     public string NodeId { get; set; }
+
+    /// <summary>
+    ///     Generated each time a service node process starts. Tells a reconnect of the same node from another node
+    ///     using the same id.
+    /// </summary>
+    public string InstanceId { get; set; }
+
     public int ClientCount { get; set; }
 
     public string RequestId { get; set; }

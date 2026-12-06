@@ -410,7 +410,6 @@ export default {
 
   // Nodes management
   'pages.nodes.title': 'Nodes',
-  'pages.nodes.address': 'Source Address',
   'pages.nodes.status': 'Status',
   'pages.nodes.statusOffline': 'Offline',
   'pages.nodes.statusOnline': 'Online',
@@ -423,11 +422,8 @@ export default {
   'pages.nodes.roleService': 'Service Node',
   'pages.nodes.id': 'Node ID',
   'pages.nodes.snapshotVersion': 'Snapshot Version',
-  'pages.nodes.clientCount': 'Clients',
-  'pages.nodes.clientCountTooltip': 'Reported periodically by service nodes; may lag',
   'pages.nodes.connectedAt': 'Connected At',
   'pages.nodes.lastHeartbeatAt': 'Last Heartbeat',
-  'pages.nodes.lastReportAt': 'Last Report',
   'pages.nodes.reload': 'Reload Clients',
   'pages.nodes.reloadContent': 'Notify all clients of this node to reload configuration?',
 

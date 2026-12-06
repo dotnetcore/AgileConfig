@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using AgileConfig.Server.Snapshot;
 using Microsoft.Extensions.Logging;
 
 namespace AgileConfig.Server.Apisite.NodeSync;
@@ -107,11 +108,20 @@ public sealed class NodeSyncStatus(
 }
 
 /// <summary>
-///     Stable id of a node, kept in the snapshot directory.
+///     Id of this node: <c>node:id</c> when it is configured; otherwise an id generated on first start and kept in
+///     the <c>node-id</c> file of the snapshot directory.
 /// </summary>
-public static class NodeIdentity
+public sealed class NodeIdentity
 {
     private const string FileName = "node-id";
+    private readonly Lazy<string> _id;
+
+    public NodeIdentity(NodeSyncOptions options, NodeSnapshotFileStore files, ILogger<NodeIdentity> logger)
+    {
+        _id = new Lazy<string>(() => options.NodeId ?? LoadOrCreate(files.Directory, logger));
+    }
+
+    public string NodeId => _id.Value;
 
     public static string LoadOrCreate(string directory, ILogger logger)
     {
@@ -121,7 +131,9 @@ public static class NodeIdentity
             if (File.Exists(path))
             {
                 var existing = File.ReadAllText(path).Trim();
-                if (existing.Length > 0) return existing;
+                if (NodeSyncOptions.IsValidNodeId(existing)) return existing;
+                if (existing.Length > 0)
+                    logger.LogWarning("{File} does not hold a valid node id; creating a new node id.", path);
             }
         }
         catch (Exception exception)

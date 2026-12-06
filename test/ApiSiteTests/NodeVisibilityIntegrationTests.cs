@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -21,7 +22,9 @@ using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
 
@@ -252,9 +255,11 @@ public class NodeVisibilityIntegrationTests
         using var management = await StartManagementNodeAsync();
         var directory = management.Services.GetRequiredService<INodeDirectory>();
 
-        using var old = await ConnectNodeChannelAsync(management, "reconnecting-node", 1);
+        // Both connections come from the same service node process.
+        var instanceId = Guid.NewGuid().ToString("N");
+        using var old = await ConnectNodeChannelAsync(management, "reconnecting-node", 1, instanceId);
         await WaitUntilAsync(() => directory.GetNode("reconnecting-node")?.ClientCount == 1, "the node is listed");
-        using var newer = await ConnectNodeChannelAsync(management, "reconnecting-node", 2);
+        using var newer = await ConnectNodeChannelAsync(management, "reconnecting-node", 2, instanceId);
         await WaitUntilAsync(() => directory.GetNode("reconnecting-node")?.ClientCount == 2,
             "the newer connection is listed");
         Assert.AreEqual(1, directory.GetNodes().Count(x => x.Id == "reconnecting-node"));
@@ -279,6 +284,94 @@ public class NodeVisibilityIntegrationTests
 
         await newer.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
         await WaitUntilAsync(() => directory.GetNode("reconnecting-node") == null, "the node is dropped");
+    }
+
+    [TestMethod]
+    public async Task ConfiguredNodeIds_AreUsed_AndAServiceNodeWithTheManagementNodesIdIsRefused()
+    {
+        using var management = await StartManagementNodeAsync(x => x["node:id"] = "management-1");
+        var directory = management.Services.GetRequiredService<INodeDirectory>();
+        Assert.AreEqual("management-1", directory.GetNodes()[0].Id);
+
+        using var node = new ServiceNodeTestHost(new TestNodeSyncTransport(management.Server), Token,
+            _snapshotDirectory, x => x["node:id"] = " service-1 ");
+        Assert.AreEqual("service-1", node.NodeId);
+        await WaitUntilAsync(() => directory.GetNode("service-1") != null, "the service node is listed");
+        Assert.IsFalse(File.Exists(Path.Combine(_snapshotDirectory, "node-id")));
+
+        // A service node given the management node's id would be taken for the management node itself.
+        var errors = new LoggedErrors();
+        using var clash = new ServiceNodeTestHost(new TestNodeSyncTransport(management.Server), Token,
+            Path.Combine(_snapshotDirectory, "clash"), x => x["node:id"] = "management-1", errors.Register);
+        await WaitUntilAsync(
+            () => errors.Messages.Any(x => x.Contains("refused service node management-1") &&
+                                           x.Contains("the management node's own id")),
+            "the service node logs that it was refused");
+        // It still serves its clients from the synced snapshot, but is not listed.
+        await WaitUntilReadyAsync(clash);
+        CollectionAssert.AreEqual(new[] { "management-1", "service-1" },
+            directory.GetNodes().Select(x => x.Id).ToArray());
+        Assert.AreEqual(NodeRoles.Management, directory.GetNode("management-1").Role);
+    }
+
+    [TestMethod]
+    public void NodeIdSetting_IsValidated()
+    {
+        static NodeSyncOptions Options(string id)
+        {
+            return NodeSyncOptions.From(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string> { ["node:id"] = id }).Build());
+        }
+
+        Assert.IsNull(Options(null).NodeId);
+        Assert.IsNull(Options("  ").NodeId);
+        Assert.AreEqual("agileconfig-node-0", Options(" agileconfig-node-0 ").NodeId);
+        Assert.AreEqual("Node_1.example", Options("Node_1.example").NodeId);
+        Assert.AreEqual(253, Options(new string('a', 253)).NodeId.Length);
+        foreach (var invalid in new[] { "node 1", "-node", "node.", "节点", "node/1", new string('a', 254) })
+        {
+            var error = Assert.Throws<ArgumentException>(() => Options(invalid), invalid);
+            StringAssert.Contains(error.Message, "node:id");
+        }
+
+        // An invalid id stops the node from starting.
+        Assert.Throws<ArgumentException>(() => new ServiceNodeTestHost(new TestNodeSyncTransport(null), Token,
+            _snapshotDirectory, x => x["node:id"] = "node 1"));
+    }
+
+    [TestMethod]
+    public async Task ServiceNodesSharingAnId_AreRefused_UntilTheNodeHoldingItFallsSilent()
+    {
+        using var management = await StartManagementNodeAsync();
+        var directory = management.Services.GetRequiredService<INodeDirectory>();
+        var hub = management.Services.GetRequiredService<NodeSyncHub>();
+
+        using var first = await ConnectNodeChannelAsync(management, "shared-node", 1);
+        await WaitUntilAsync(() => directory.GetNode("shared-node")?.ClientCount == 1, "the first node is listed");
+
+        // Another process with the same id, such as a second replica given the same node:id.
+        using var second = await ConnectNodeChannelAsync(management, "shared-node", 2);
+        var refused = await ReceiveNodeMessageAsync(second, NodeSyncMessage.RefusedType);
+        StringAssert.Contains(refused.Error, "already used by another service node");
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+        {
+            var closed = await second.ReceiveAsync(new ArraySegment<byte>(new byte[1024]), timeout.Token);
+            Assert.AreEqual(WebSocketMessageType.Close, closed.MessageType);
+        }
+
+        var listed = directory.GetNodes().Where(x => x.Id == "shared-node").ToList();
+        Assert.HasCount(1, listed);
+        Assert.AreEqual(1, listed[0].ClientCount);
+
+        // A node that crashed without closing its channel falls silent; once silent for long enough, a restarted
+        // process takes the id over and the dead connection is dropped.
+        hub.StaleAfter = TimeSpan.FromMilliseconds(500);
+        await Task.Delay(TimeSpan.FromMilliseconds(800));
+        using var restarted = await ConnectNodeChannelAsync(management, "shared-node", 3);
+        await WaitUntilAsync(() => directory.GetNode("shared-node")?.ClientCount == 3,
+            "the restarted node is listed");
+        await restarted.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await WaitUntilAsync(() => directory.GetNode("shared-node") == null, "no connection holds the id any more");
     }
 
     [TestMethod]
@@ -359,9 +452,14 @@ public class NodeVisibilityIntegrationTests
     ///     A management node with a node token and a published configuration, so connected clients get no
     ///     further reloads from snapshot changes.
     /// </summary>
-    private static async Task<V2ApiSiteTestHost> StartManagementNodeAsync()
+    private static async Task<V2ApiSiteTestHost> StartManagementNodeAsync(
+        Action<Dictionary<string, string>> configureSettings = null)
     {
-        var management = new V2ApiSiteTestHost(configureSettings: x => x["node:token"] = Token);
+        var management = new V2ApiSiteTestHost(configureSettings: x =>
+        {
+            x["node:token"] = Token;
+            configureSettings?.Invoke(x);
+        });
         using var scope = management.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<IAppService>().AddAsync(new App
         {
@@ -522,7 +620,7 @@ public class NodeVisibilityIntegrationTests
     ///     A hand-driven service node on the node channel that reports itself and then only answers when told to.
     /// </summary>
     private static async Task<WebSocket> ConnectNodeChannelAsync(V2ApiSiteTestHost management, string nodeId,
-        int clientCount)
+        int clientCount, string instanceId = null)
     {
         var client = management.Server.CreateWebSocketClient();
         client.ConfigureRequest = request =>
@@ -536,6 +634,7 @@ public class NodeVisibilityIntegrationTests
         {
             Type = NodeSyncMessage.ReportType,
             NodeId = nodeId,
+            InstanceId = instanceId ?? Guid.NewGuid().ToString("N"),
             Version = ManagementSnapshot(management).Version,
             ClientCount = clientCount
         });
@@ -556,6 +655,44 @@ public class NodeVisibilityIntegrationTests
                 System.Text.Json.JsonSerializer.Deserialize<NodeSyncMessage>(await ReceiveTextAsync(socket),
                     NodeMessageJson);
             if (message.Type == type) return message;
+        }
+    }
+
+    /// <summary>Errors logged by a node.</summary>
+    private sealed class LoggedErrors : ILoggerProvider, ILogger
+    {
+        private readonly ConcurrentQueue<string> _messages = new();
+
+        public IReadOnlyCollection<string> Messages => _messages;
+
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            return logLevel >= LogLevel.Error;
+        }
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception,
+            Func<TState, Exception, string> formatter)
+        {
+            if (IsEnabled(logLevel)) _messages.Enqueue(formatter(state, exception));
+        }
+
+        public ILogger CreateLogger(string categoryName)
+        {
+            return this;
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public void Register(IServiceCollection services)
+        {
+            services.AddSingleton<ILoggerProvider>(this);
         }
     }
 }

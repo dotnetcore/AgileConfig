@@ -64,6 +64,9 @@ spec:
                 secretKeyRef:
                   name: agileconfig
                   key: node-token
+            # Node id shown on the console's node page; must differ from every service node's id.
+            - name: node__id
+              value: management
           volumeMounts:
             # Published configuration in plain text: protect this volume like the database.
             - name: snapshot
