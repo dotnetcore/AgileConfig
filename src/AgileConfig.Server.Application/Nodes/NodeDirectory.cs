@@ -21,6 +21,10 @@ public static class NodeRoles
 /// </summary>
 /// <param name="Address">Remote address the service node connected from; null for the management node.</param>
 /// <param name="LastHeartbeatAt">Last message received over the node channel; null for the management node.</param>
+/// <param name="SnapshotGeneratedAt">
+///     When the management node generated its current snapshot; null for service nodes, which report only the version.
+/// </param>
+/// <param name="SnapshotFile">File name of the management node's current snapshot; null for service nodes.</param>
 public sealed record NodeInfo(
     string Id,
     string Role,
@@ -30,7 +34,9 @@ public sealed record NodeInfo(
     DateTimeOffset? ConnectedAt,
     DateTimeOffset? LastHeartbeatAt,
     DateTimeOffset? LastReportAt,
-    bool Online);
+    bool Online,
+    DateTimeOffset? SnapshotGeneratedAt = null,
+    string SnapshotFile = null);
 
 /// <summary>
 ///     Which clients of a node an action is for: one client, the clients of an app in an environment, or all.

@@ -118,8 +118,10 @@ public sealed class NodeDirectory : INodeDirectory
 
     private NodeInfo Local()
     {
-        return new NodeInfo(LocalNodeId, NodeRoles.Management, null, _store.Current?.Version, _clients.Count,
-            null, null, null, true);
+        var snapshot = _store.Current;
+        return new NodeInfo(LocalNodeId, NodeRoles.Management, null, snapshot?.Version, _clients.Count,
+            null, null, null, true, snapshot?.GeneratedAt,
+            snapshot == null ? null : NodeSnapshotFileStore.FileName(snapshot));
     }
 
     private static NodeInfo ToInfo(ConnectedServiceNode node)
