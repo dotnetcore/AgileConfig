@@ -24,10 +24,17 @@ describe('layoutTopology', () => {
     ]);
   });
 
-  it('lays out one placeholder box when there is no service node', () => {
+  it('lays out one placeholder box when there is no serving node', () => {
     const layout = layoutTopology(0);
     expect(layout.height).toBe(TOPOLOGY_MIN_HEIGHT);
     expect(layout.services).toHaveLength(1);
+    expect(layout.serviceLinks).toEqual(['M456 150 L546 150']);
+  });
+
+  it('lays out a lone management node as one regular box on a straight link', () => {
+    const layout = layoutTopology(1);
+    expect(layout.compact).toBe(false);
+    expect(layout.services).toEqual([{ x: 546, y: 118, width: 218, height: 64 }]);
     expect(layout.serviceLinks).toEqual(['M456 150 L546 150']);
   });
 
@@ -43,10 +50,13 @@ describe('layoutTopology', () => {
     }
   });
 
-  it('grows past the minimum height and switches to compact boxes above four nodes', () => {
+  it('grows past the minimum height and switches to compact boxes above four serving nodes', () => {
     const four = layoutTopology(4);
     expect(four.compact).toBe(false);
     expect(four.height).toBe(4 * 64 + 3 * 36 + 36);
+
+    // Four service nodes plus the management node are five serving nodes.
+    expect(layoutTopology(1 + 4).compact).toBe(true);
 
     const twelve = layoutTopology(12);
     expect(twelve.compact).toBe(true);

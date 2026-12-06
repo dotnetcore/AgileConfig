@@ -1,5 +1,5 @@
 import type { NodeItem } from '@/pages/Nodes/data';
-import { getNodeSyncState, summarizeNodes } from './nodeSync';
+import { getNodeSyncState, getServingNodes, summarizeNodes } from './nodeSync';
 
 const node = (item: Partial<NodeItem>): NodeItem => ({
   id: 'node',
@@ -32,8 +32,23 @@ describe('getNodeSyncState', () => {
   });
 });
 
+describe('getServingNodes', () => {
+  it('puts the management node first, then the service nodes in their order', () => {
+    const serving = getServingNodes([
+      node({ id: 'a' }),
+      node({ id: 'm', role: 'management' }),
+      node({ id: 'b' }),
+    ]);
+    expect(serving.map((x) => x.id)).toEqual(['m', 'a', 'b']);
+  });
+
+  it('lists only the service nodes when there is no management node', () => {
+    expect(getServingNodes([node({ id: 'a' })]).map((x) => x.id)).toEqual(['a']);
+  });
+});
+
 describe('summarizeNodes', () => {
-  it('counts the synced service nodes against the management version', () => {
+  it('counts the management node as a synced serving node', () => {
     const summary = summarizeNodes([
       node({ id: 'm', role: 'management', snapshotVersion: 'abc' }),
       node({ id: 'a', snapshotVersion: 'abc' }),
@@ -41,15 +56,22 @@ describe('summarizeNodes', () => {
       node({ id: 'c', snapshotVersion: 'abc', online: false }),
     ]);
     expect(summary.management?.id).toBe('m');
-    expect(summary.services.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect(summary.serving.map((x) => x.id)).toEqual(['m', 'a', 'b', 'c']);
     expect(summary).toMatchObject({
       total: 4,
       online: 3,
-      serviceSynced: 1,
+      synced: 2,
+    });
+  });
+
+  it('reports a lone management node as 1 of 1 synced', () => {
+    expect(summarizeNodes([node({ id: 'm', role: 'management', snapshotVersion: 'abc' })])).toMatchObject({
+      total: 1,
+      synced: 1,
     });
   });
 
   it('handles an empty list', () => {
-    expect(summarizeNodes([])).toMatchObject({ total: 0, online: 0, serviceSynced: 0, services: [] });
+    expect(summarizeNodes([])).toMatchObject({ total: 0, online: 0, synced: 0, serving: [] });
   });
 });

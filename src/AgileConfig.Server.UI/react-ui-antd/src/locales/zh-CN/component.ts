@@ -21,6 +21,7 @@ export default {
   'component.nodeSync.offline': '离线',
   'component.nodeTopology.database': '数据库',
   'component.nodeTopology.management': '管理节点',
+  'component.nodeTopology.managementTag': '管理',
   'component.nodeTopology.snapshot': '快照',
   'component.nodeTopology.generatedAt': ' · {time} 生成',
   'component.nodeTopology.noSnapshot': '暂无快照',

@@ -12,14 +12,14 @@ export type TopologyLayout = {
   db: Box;
   management: Box;
   dbLink: string;
-  /** One box per service node, or a single placeholder when there is none. */
+  /** One box per serving node (the management node first, then the service nodes), or one placeholder without any. */
   services: Box[];
   serviceLinks: string[];
 };
 
 export const TOPOLOGY_WIDTH = 780;
 export const TOPOLOGY_MIN_HEIGHT = 300;
-/** Above this many service nodes the boxes switch to the compact form. */
+/** Above this many serving nodes (management node included) the boxes switch to the compact form. */
 export const TOPOLOGY_COMPACT_AFTER = 4;
 
 const DB = { x: 16, width: 150, height: 64 };
@@ -42,8 +42,8 @@ export function serviceLinkPath(centerY: number, serviceY: number): string {
 }
 
 /**
- * Lays out `serviceCount` service nodes in one column, centered against the database and management boxes. Without
- * service nodes one placeholder box is laid out in their place.
+ * Lays out `serviceCount` serving nodes (the management node counts as one) in one column, centered against the
+ * database and management boxes. Without any one placeholder box is laid out in their place.
  */
 export function layoutTopology(serviceCount: number): TopologyLayout {
   const count = Math.max(1, Math.floor(serviceCount));

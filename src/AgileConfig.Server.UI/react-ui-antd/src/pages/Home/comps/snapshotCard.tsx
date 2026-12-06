@@ -12,15 +12,16 @@ export type SnapshotCardProps = {
   management?: NodeItem;
   /** Whether the node serving the console has a usable snapshot; undefined while unknown. */
   ready?: boolean;
-  serviceTotal: number;
-  serviceSynced: number;
+  /** Nodes serving clients (management node included) and how many of them serve the current snapshot. */
+  servingTotal: number;
+  servingSynced: number;
 };
 
-/** Current snapshot of the management node and how many service nodes serve it. */
-const SnapshotCard: React.FC<SnapshotCardProps> = ({ management, ready, serviceTotal, serviceSynced }) => {
+/** Current snapshot of the management node and how many serving nodes serve it. */
+const SnapshotCard: React.FC<SnapshotCardProps> = ({ management, ready, servingTotal, servingSynced }) => {
   const { formatMessage } = useIntl();
   const version = management?.snapshotVersion;
-  const percent = serviceTotal > 0 ? (serviceSynced / serviceTotal) * 100 : 0;
+  const percent = servingTotal > 0 ? (servingSynced / servingTotal) * 100 : 0;
 
   return (
     <section className={styles.card} data-testid="snapshot-card">
@@ -58,7 +59,7 @@ const SnapshotCard: React.FC<SnapshotCardProps> = ({ management, ready, serviceT
           </dd>
           <dt>{formatMessage({ id: 'pages.home.snapshot.progress' })}</dt>
           <dd>
-            {serviceTotal > 0 ? (
+            {servingTotal > 0 ? (
               <>
                 <div className={styles.bar} role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
                   <i style={{ width: `${percent}%` }} />
@@ -66,7 +67,7 @@ const SnapshotCard: React.FC<SnapshotCardProps> = ({ management, ready, serviceT
                 <span className={`${styles.small} ${styles.muted}`}>
                   {formatMessage(
                     { id: 'pages.home.snapshot.progressText' },
-                    { synced: serviceSynced, total: serviceTotal },
+                    { synced: servingSynced, total: servingTotal },
                   )}
                 </span>
               </>
