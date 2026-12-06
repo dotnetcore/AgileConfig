@@ -14,7 +14,7 @@ describe('layoutTopology', () => {
     expect(layout.height).toBe(300);
     expect(layout.compact).toBe(false);
     expect(layout.db).toEqual({ x: 16, y: 118, width: 150, height: 64 });
-    expect(layout.management).toEqual({ x: 236, y: 94, width: 220, height: 112 });
+    expect(layout.management).toEqual({ x: 236, y: 114, width: 220, height: 72 });
     expect(layout.services.map((box) => box.y)).toEqual([18, 118, 218]);
     expect(layout.dbLink).toBe('M166 150 L236 150');
     expect(layout.serviceLinks).toEqual([

@@ -1,12 +1,11 @@
 import { ExclamationCircleOutlined } from '@ant-design/icons';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { PageContainer, ProTable } from '@ant-design/pro-components';
-import { Button, message, Modal } from 'antd';
+import { Button, message, Modal, Space, Typography } from 'antd';
 import HashChip from '@/components/HashChip';
 import StatusBadge from '@/components/StatusBadge';
-import { getManagementNode, getNodeSyncState, nodeSyncBadgeStatus } from '@/utils/nodeSync';
 import { RequireFunction } from '@/utils/permission';
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import type { NodeItem } from './data';
 import { queryNodes, allClientReload } from './service';
 import { useIntl } from '@umijs/max';
@@ -16,7 +15,6 @@ const { confirm } = Modal;
 const NodeList: React.FC = () => {
   const intl = useIntl();
   const actionRef = useRef<ActionType>();
-  const [managementVersion, setManagementVersion] = useState<string>();
 
   const handleReload = async (nodeId?: string) => {
     const hide = message.loading(intl.formatMessage({
@@ -46,26 +44,21 @@ const NodeList: React.FC = () => {
   const columns: ProColumns<NodeItem>[] = [
     {
       title: intl.formatMessage({
-        id: 'pages.nodes.role',
-      }),
-      dataIndex: 'role',
-      render: (_, record) =>
-        record.role === 'management' ? (
-          <StatusBadge status="processing" dot={false}>
-            {intl.formatMessage({ id: 'pages.nodes.roleManagement' })}
-          </StatusBadge>
-        ) : (
-          <StatusBadge status="default" dot={false}>
-            {intl.formatMessage({ id: 'pages.nodes.roleService' })}
-          </StatusBadge>
-        ),
-    },
-    {
-      title: intl.formatMessage({
         id: 'pages.nodes.id',
       }),
       dataIndex: 'id',
-      copyable: true,
+      render: (_, record) => (
+        <Space size={8}>
+          <Typography.Text copyable>{record.id}</Typography.Text>
+          {record.role === 'management' && (
+            <span data-testid="node-management-tag">
+              <StatusBadge status="processing" dot={false}>
+                {intl.formatMessage({ id: 'pages.nodes.management' })}
+              </StatusBadge>
+            </span>
+          )}
+        </Space>
+      ),
     },
     {
       title: intl.formatMessage({
@@ -79,19 +72,14 @@ const NodeList: React.FC = () => {
         id: 'pages.nodes.status',
       }),
       dataIndex: 'online',
-      render: (_, record) => {
-        const state = getNodeSyncState(record, managementVersion);
-        let labelId = `component.nodeSync.${state}`;
-        // The management node is the snapshot source, so it is only online or offline.
-        if (record.role === 'management') {
-          labelId = record.online ? 'pages.nodes.statusOnline' : 'pages.nodes.statusOffline';
-        }
-        return (
-          <span data-testid="node-sync-state" data-state={state}>
-            <StatusBadge status={nodeSyncBadgeStatus[state]}>{intl.formatMessage({ id: labelId })}</StatusBadge>
-          </span>
-        );
-      },
+      // Only online or offline here; the home page topology shows the snapshot sync state.
+      render: (_, record) => (
+        <span data-testid="node-status" data-online={record.online}>
+          <StatusBadge status={record.online ? 'success' : 'default'}>
+            {intl.formatMessage({ id: record.online ? 'pages.nodes.statusOnline' : 'pages.nodes.statusOffline' })}
+          </StatusBadge>
+        </span>
+      ),
     },
     {
       title: intl.formatMessage({
@@ -150,10 +138,6 @@ const NodeList: React.FC = () => {
           </RequireFunction>,
         ]}
         request={queryNodes}
-        postData={(data: NodeItem[]) => {
-          setManagementVersion(getManagementNode(data ?? [])?.snapshotVersion);
-          return data;
-        }}
         columns={columns}
       />
     </PageContainer>

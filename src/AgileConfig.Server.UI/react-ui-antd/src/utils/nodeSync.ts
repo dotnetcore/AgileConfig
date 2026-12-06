@@ -1,6 +1,6 @@
 import type { NodeItem } from '@/pages/Nodes/data';
 
-/** Sync state of a node, shown the same way by the home page topology and the node list. */
+/** Snapshot sync state of a node, shown by the home page topology. */
 export type NodeSyncState = 'synced' | 'behind' | 'offline';
 
 export type NodeSyncSummary = {
@@ -49,10 +49,3 @@ export function summarizeNodes(nodes: NodeItem[]): NodeSyncSummary {
     synced: serving.filter((node) => getNodeSyncState(node, management?.snapshotVersion) === 'synced').length,
   };
 }
-
-/** Status of the badge for a sync state: synced green, behind orange, offline grey. */
-export const nodeSyncBadgeStatus: Record<NodeSyncState, 'success' | 'warning' | 'default'> = {
-  synced: 'success',
-  behind: 'warning',
-  offline: 'default',
-};

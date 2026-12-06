@@ -2,7 +2,6 @@ import { RightOutlined } from '@ant-design/icons';
 import { RouteContext } from '@ant-design/pro-components';
 import { Link, useIntl, useLocation } from '@umijs/max';
 import React, { useContext } from 'react';
-import DbStatusChip from '@/components/DbStatusChip';
 import RightContent from './RightContent';
 import styles from './index.less';
 
@@ -18,7 +17,7 @@ const decodeSegment = (segment: string): string => {
   }
 };
 
-/** Top bar of the side layout: breadcrumb, database state and the user actions. */
+/** Top bar of the side layout: breadcrumb and the user actions. */
 const TopBar: React.FC = () => {
   const { formatMessage } = useIntl();
   const { pathname } = useLocation();
@@ -49,7 +48,6 @@ const TopBar: React.FC = () => {
           ),
         )}
       </nav>
-      <DbStatusChip />
       <RightContent />
     </div>
   );
