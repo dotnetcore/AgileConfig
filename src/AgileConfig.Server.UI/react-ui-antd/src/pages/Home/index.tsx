@@ -73,7 +73,6 @@ const Home: React.FC = () => {
   const offline = summary.total - summary.online;
   const envCount = getEnvList()?.length ?? 0;
   const userName = getUserInfo()?.name || 'admin';
-  const serviceTotal = summary.services.length;
 
   let serviceSub: string | undefined;
   let serviceTone: 'ok' | 'warn' | undefined;
@@ -170,8 +169,8 @@ const Home: React.FC = () => {
           <SnapshotCard
             management={summary.management}
             ready={loaded && status ? status.snapshotReady : undefined}
-            serviceTotal={serviceTotal}
-            serviceSynced={summary.serviceSynced}
+            servingTotal={summary.serving.length}
+            servingSynced={summary.synced}
           />
         </div>
 

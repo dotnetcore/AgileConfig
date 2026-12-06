@@ -21,6 +21,7 @@ export default {
   'component.nodeSync.offline': 'Offline',
   'component.nodeTopology.database': 'Database',
   'component.nodeTopology.management': 'Management',
+  'component.nodeTopology.managementTag': 'Mgmt',
   'component.nodeTopology.snapshot': 'Snapshot',
   'component.nodeTopology.generatedAt': ' · {time}',
   'component.nodeTopology.noSnapshot': 'No snapshot',

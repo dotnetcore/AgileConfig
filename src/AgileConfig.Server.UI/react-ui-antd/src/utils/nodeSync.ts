@@ -5,14 +5,23 @@ export type NodeSyncState = 'synced' | 'behind' | 'offline';
 
 export type NodeSyncSummary = {
   management?: NodeItem;
-  services: NodeItem[];
+  /** Nodes serving configuration clients: the management node first, then the service nodes. */
+  serving: NodeItem[];
   total: number;
   online: number;
-  serviceSynced: number;
+  /** Serving nodes on the management snapshot, the management node included. */
+  synced: number;
 };
 
 export function getManagementNode(nodes: NodeItem[]): NodeItem | undefined {
   return nodes.find((node) => node.role === 'management');
+}
+
+/** The management node also serves clients, so it leads the list of serving nodes, followed by the service nodes. */
+export function getServingNodes(nodes: NodeItem[]): NodeItem[] {
+  const management = getManagementNode(nodes);
+  const services = nodes.filter((node) => node.role !== 'management');
+  return management ? [management, ...services] : services;
 }
 
 /**
@@ -31,14 +40,13 @@ export function getNodeSyncState(node: NodeItem, managementVersion?: string): No
 
 export function summarizeNodes(nodes: NodeItem[]): NodeSyncSummary {
   const management = getManagementNode(nodes);
-  const services = nodes.filter((node) => node.role !== 'management');
+  const serving = getServingNodes(nodes);
   return {
     management,
-    services,
+    serving,
     total: nodes.length,
     online: nodes.filter((node) => node.online).length,
-    serviceSynced: services.filter((node) => getNodeSyncState(node, management?.snapshotVersion) === 'synced')
-      .length,
+    synced: serving.filter((node) => getNodeSyncState(node, management?.snapshotVersion) === 'synced').length,
   };
 }
 
