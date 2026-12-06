@@ -1,17 +1,22 @@
 import { ExclamationCircleOutlined } from '@ant-design/icons';
-import { ActionType, PageContainer, ProColumns, ProTable } from '@ant-design/pro-components';
-import { Badge, Button, message, Modal } from 'antd';
+import type { ActionType, ProColumns } from '@ant-design/pro-components';
+import { PageContainer, ProTable } from '@ant-design/pro-components';
+import { Button, message, Modal } from 'antd';
+import HashChip from '@/components/HashChip';
+import StatusBadge from '@/components/StatusBadge';
+import { getManagementNode, getNodeSyncState, nodeSyncBadgeStatus } from '@/utils/nodeSync';
 import { RequireFunction } from '@/utils/permission';
-import React, { useRef } from 'react';
-import { NodeItem } from './data';
+import React, { useRef, useState } from 'react';
+import type { NodeItem } from './data';
 import { queryNodes, allClientReload } from './service';
 import { useIntl } from '@umijs/max';
 
 const { confirm } = Modal;
 
-const nodeList: React.FC = () => {
+const NodeList: React.FC = () => {
   const intl = useIntl();
   const actionRef = useRef<ActionType>();
+  const [managementVersion, setManagementVersion] = useState<string>();
 
   const handleReload = async (nodeId?: string) => {
     const hide = message.loading(intl.formatMessage({
@@ -44,18 +49,16 @@ const nodeList: React.FC = () => {
         id: 'pages.nodes.role',
       }),
       dataIndex: 'role',
-      valueEnum: {
-        management: {
-          text: intl.formatMessage({
-            id: 'pages.nodes.roleManagement',
-          }),
-        },
-        service: {
-          text: intl.formatMessage({
-            id: 'pages.nodes.roleService',
-          }),
-        },
-      },
+      render: (_, record) =>
+        record.role === 'management' ? (
+          <StatusBadge status="processing" dot={false}>
+            {intl.formatMessage({ id: 'pages.nodes.roleManagement' })}
+          </StatusBadge>
+        ) : (
+          <StatusBadge status="default" dot={false}>
+            {intl.formatMessage({ id: 'pages.nodes.roleService' })}
+          </StatusBadge>
+        ),
     },
     {
       title: intl.formatMessage({
@@ -69,35 +72,26 @@ const nodeList: React.FC = () => {
         id: 'pages.nodes.snapshotVersion',
       }),
       dataIndex: 'snapshotVersion',
-      ellipsis: true,
-    },
-    {
-      title: intl.formatMessage({
-        id: 'pages.nodes.connectedAt',
-      }),
-      dataIndex: 'connectedAt',
-      valueType: 'dateTime',
-    },
-    {
-      title: intl.formatMessage({
-        id: 'pages.nodes.lastHeartbeatAt',
-      }),
-      dataIndex: 'lastHeartbeatAt',
-      valueType: 'dateTime',
+      render: (_, record) => <HashChip value={record.snapshotVersion} copyable />,
     },
     {
       title: intl.formatMessage({
         id: 'pages.nodes.status',
       }),
       dataIndex: 'online',
-      render: (_, record) => (
-        <Badge
-          status={record.online ? 'processing' : 'default'}
-          text={intl.formatMessage({
-            id: record.online ? 'pages.nodes.statusOnline' : 'pages.nodes.statusOffline',
-          })}
-        />
-      ),
+      render: (_, record) => {
+        const state = getNodeSyncState(record, managementVersion);
+        let labelId = `component.nodeSync.${state}`;
+        // The management node is the snapshot source, so it is only online or offline.
+        if (record.role === 'management') {
+          labelId = record.online ? 'pages.nodes.statusOnline' : 'pages.nodes.statusOffline';
+        }
+        return (
+          <span data-testid="node-sync-state" data-state={state}>
+            <StatusBadge status={nodeSyncBadgeStatus[state]}>{intl.formatMessage({ id: labelId })}</StatusBadge>
+          </span>
+        );
+      },
     },
     {
       title: intl.formatMessage({
@@ -156,10 +150,14 @@ const nodeList: React.FC = () => {
           </RequireFunction>,
         ]}
         request={queryNodes}
+        postData={(data: NodeItem[]) => {
+          setManagementVersion(getManagementNode(data ?? [])?.snapshotVersion);
+          return data;
+        }}
         columns={columns}
       />
     </PageContainer>
   );
 };
 
-export default nodeList;
+export default NodeList;

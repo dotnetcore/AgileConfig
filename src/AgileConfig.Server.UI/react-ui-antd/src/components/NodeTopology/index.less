@@ -1,0 +1,211 @@
+.wrap {
+  min-width: 0;
+}
+
+.topology {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.box {
+  fill: var(--ant-color-bg-container);
+  stroke: var(--ant-color-border);
+  stroke-width: 1;
+}
+
+.mgmt {
+  fill: var(--ant-color-primary-bg);
+  stroke: var(--ant-color-primary-border);
+}
+
+.placeholder {
+  fill: none;
+  stroke-dasharray: 4 3;
+}
+
+.title {
+  font: 600 13px var(--ant-font-family-code);
+  fill: var(--ant-color-text);
+}
+
+.sub {
+  font-size: 12px;
+  font-family: var(--ant-font-family);
+  fill: var(--ant-color-text-tertiary);
+}
+
+.hash {
+  font: 11px var(--ant-font-family-code);
+  fill: var(--ant-color-text-tertiary);
+}
+
+.primaryText {
+  fill: var(--ant-color-primary);
+}
+
+.primaryFill {
+  fill: var(--ant-color-primary);
+}
+
+.badgeText {
+  font: 600 11px var(--ant-font-family);
+  fill: #fff;
+}
+
+.icon {
+  fill: none;
+  stroke: var(--ant-color-text-secondary);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ok {
+  fill: var(--ant-color-success);
+}
+
+.warn {
+  fill: var(--ant-color-warning);
+}
+
+.err {
+  fill: var(--ant-color-error);
+}
+
+.off {
+  fill: var(--ant-color-text-quaternary);
+}
+
+/* Links: synced solid green, behind dashed orange, offline grey. */
+.link {
+  fill: none;
+  stroke: var(--ant-color-border);
+  stroke-width: 1.6;
+}
+
+.synced {
+  stroke: var(--ant-color-success);
+  stroke-opacity: 0.35;
+}
+
+.behind {
+  stroke: var(--ant-color-warning);
+  stroke-opacity: 0.45;
+  stroke-dasharray: 5 4;
+}
+
+/* Animated overlay on live links (synced, behind, healthy database), as in the mockup. */
+.flow {
+  fill: none;
+  stroke: var(--ant-color-success);
+  stroke-width: 1.6;
+  stroke-dasharray: 3 7;
+  animation: topology-flow 1.4s linear infinite;
+}
+
+.flowWarning {
+  stroke: var(--ant-color-warning);
+}
+
+.flowPrimary {
+  stroke: var(--ant-color-primary);
+}
+
+@keyframes topology-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow {
+    animation: none;
+  }
+}
+
+.offline {
+  stroke: var(--ant-color-text-quaternary);
+  stroke-dasharray: 2 4;
+}
+
+.placeholderLink {
+  stroke-dasharray: 2 4;
+}
+
+.db-ok {
+  stroke: var(--ant-color-primary);
+  stroke-opacity: 0.35;
+}
+
+.db-warn {
+  stroke: var(--ant-color-warning);
+  stroke-dasharray: 5 4;
+}
+
+.db-err {
+  stroke: var(--ant-color-error);
+  stroke-dasharray: 5 4;
+}
+
+.db-unknown {
+  stroke: var(--ant-color-text-quaternary);
+  stroke-dasharray: 2 4;
+}
+
+.node-behind {
+  .box {
+    stroke: var(--ant-color-warning);
+    stroke-dasharray: 4 3;
+  }
+
+  .serviceHash {
+    fill: var(--ant-color-warning);
+  }
+}
+
+.node-offline {
+  opacity: 0.55;
+
+  .box {
+    fill: var(--ant-color-fill-quaternary);
+  }
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding-top: 8px;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+
+  span {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+  }
+}
+
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.okBg {
+  background: var(--ant-color-success);
+}
+
+.warnBg {
+  background: var(--ant-color-warning);
+}
+
+.offBg {
+  background: var(--ant-color-text-quaternary);
+}
+
+.legend .note {
+  margin-left: auto;
+}

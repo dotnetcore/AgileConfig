@@ -12,4 +12,8 @@ export type NodeItem = {
   lastHeartbeatAt?: string;
   lastReportAt?: string;
   online: boolean;
+  /** When the management node generated its current snapshot; only set on the management node. */
+  snapshotGeneratedAt?: string;
+  /** File name of the management node's current snapshot; only set on the management node. */
+  snapshotFile?: string;
 };

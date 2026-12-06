@@ -91,7 +91,10 @@ public class NodeVisibilityIntegrationTests
         var local = nodes[0];
         Assert.AreEqual(NodeRoles.Management, local.Role);
         Assert.IsFalse(string.IsNullOrEmpty(local.Id));
-        Assert.AreEqual(ManagementSnapshot(management).Version, local.SnapshotVersion);
+        var managementSnapshot = ManagementSnapshot(management);
+        Assert.AreEqual(managementSnapshot.Version, local.SnapshotVersion);
+        Assert.AreEqual(managementSnapshot.GeneratedAt, local.SnapshotGeneratedAt);
+        Assert.AreEqual(NodeSnapshotFileStore.FileName(managementSnapshot), local.SnapshotFile);
         Assert.AreEqual(0, local.ClientCount);
         Assert.IsNull(local.Address);
         Assert.IsTrue(local.Online);
@@ -106,12 +109,18 @@ public class NodeVisibilityIntegrationTests
         Assert.IsNotNull(service.LastHeartbeatAt);
         Assert.IsNotNull(service.LastReportAt);
         Assert.IsTrue(service.Online);
+        Assert.IsNull(service.SnapshotGeneratedAt);
+        Assert.IsNull(service.SnapshotFile);
 
         // The console's node page, the home page chart and the REST APIs show the same list.
         var bearer = await LoginAsync(management);
         var page = await GetJsonAsync(management, "/servernode/all", bearer);
         Assert.IsTrue(page.GetProperty("success").GetBoolean());
         AssertNodes(page.GetProperty("data"), local.Id, node.NodeId);
+        var managementRow = page.GetProperty("data")[0];
+        Assert.AreEqual(managementSnapshot.GeneratedAt,
+            managementRow.GetProperty("snapshotGeneratedAt").GetDateTimeOffset());
+        Assert.AreEqual(local.SnapshotFile, managementRow.GetProperty("snapshotFile").GetString());
         var serviceRow = page.GetProperty("data")[1];
         Assert.AreEqual(NodeRoles.Service, serviceRow.GetProperty("role").GetString());
         Assert.AreEqual(node.Snapshot.Version, serviceRow.GetProperty("snapshotVersion").GetString());
