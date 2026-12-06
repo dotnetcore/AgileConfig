@@ -1,6 +1,16 @@
-import {  DeleteOutlined, DownOutlined, PlusOutlined, RollbackOutlined, VerticalAlignTopOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined,
+  DeleteOutlined,
+  DiffOutlined,
+  DownOutlined,
+  HistoryOutlined,
+  PlusOutlined,
+  RollbackOutlined,
+  SendOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import { ActionType, ModalForm, PageContainer, ProColumns, ProFormText, ProFormTextArea, ProTable, TableDropdown } from '@ant-design/pro-components';
-import { Badge, Button, Drawer, Dropdown, FormInstance, Input, List, message, Modal, Radio, Space, Tag, Typography } from 'antd';
+import { Button, Drawer, Dropdown, FormInstance, Input, List, message, Modal, Typography } from 'antd';
 import React, { useState, useRef, useEffect } from 'react';
 import UpdateForm from './comps/updateForm';
 import { ConfigListItem, PublishDetialConfig } from './data';
@@ -22,6 +32,14 @@ import TextEditor from './comps/TextEditor';
 import { getEnvList } from '@/utils/system';
 import { saveVisitApp } from '@/utils/latestVisitApps';
 import type { ConnectState } from '@/models/connect';
+import PageHeader from '@/components/PageHeader';
+import HashChip from '@/components/HashChip';
+import StatusBadge from '@/components/StatusBadge';
+import EnvTag from '@/components/EnvTag';
+import EnvSegmented from '@/components/EnvSegmented';
+import { getApp } from '@/pages/Apps/service';
+import PendingDiff from './comps/PendingDiff';
+import { editStatusBadge, EditStatus } from './editStatus';
 
 const { TextArea } = Input;
 const { confirm } = Modal;
@@ -204,7 +222,7 @@ type ConfigsProps = {
   darkMode: boolean;
 };
 
-const configs: React.FC<ConfigsProps> = (props) => {
+const Configs: React.FC<ConfigsProps> = (props) => {
   const { darkMode } = props;
   const { app_id: appId = '', app_name: appName = '' } = useParams<{
     app_id: string;
@@ -236,21 +254,47 @@ const configs: React.FC<ConfigsProps> = (props) => {
   const envList = getEnvList();
   const [currentEnv, setCurrentEnv] = useState<string>(envList[0]);
   const [tableData, setTableData] = useState<ConfigListItem[]>([]);
+  const [diffVisible, setDiffVisible] = useState<boolean>(false);
+  const [appPublic, setAppPublic] = useState<boolean>();
   const actionRef = useRef<ActionType>();
   const addFormRef = useRef<FormInstance>();
+  const envChanged = useRef(false);
   let _publishLog:string = '';
   const intl = useIntl();
+  const canPublish = checkUserPermission(getFunctions(), functionKeys.Config_Publish, appId);
   useEffect(() => {
     getWaitPublishStatus(appId, currentEnv).then(x => {
-      console.log('WaitPublishStatus ', x);
       if (x.success) {
         setWaitPublishStatus(x.data);
       }      
     })
   }, [tableData]);
+  useEffect(() => {
+    // app/get answers 403 without App_Read, and the request helper redirects to login on 403.
+    if (!checkUserPermission(getFunctions(), functionKeys.App_Read, appId)) {
+      return;
+    }
+    getApp(appId).then((x) => {
+      if (x?.success && x.data) {
+        setAppPublic(!!x.data.inheritanced);
+      }
+    });
+  }, [appId]);
+  useEffect(() => {
+    // Reload after the render that switched the environment, so the table request sees the new one.
+    if (!envChanged.current) {
+      return;
+    }
+    envChanged.current = false;
+    setSelectedRows([]);
+    actionRef.current?.reloadAndRest?.();
+  }, [currentEnv]);
+  const pendingCount =
+    waitPublishStatus.addCount + waitPublishStatus.editCount + waitPublishStatus.deleteCount;
+  const selectedPending = selectedRowsState.filter((x) => x.editStatus !== EditStatus.Commit);
 
-  const publish = (appId: string) => {
-    const rows = selectedRowsState.filter(x=>x.editStatus !== 10).map(x=>x.id);
+  const publish = (appId: string, all = false) => {
+    const rows = all ? [] : selectedPending.map(x=>x.id);
     const isPublishAll = rows.length === 0;
     const msg = isPublishAll ? intl.formatMessage({id:'pages.configs.table.cols.action.publish'}) : intl.formatMessage({id:'pages.configs.confirm_publish_current'});
     _publishLog = '';
@@ -277,6 +321,7 @@ const configs: React.FC<ConfigsProps> = (props) => {
 
         const result = await handlePublish(appId, rows, _publishLog, currentEnv);
         if (result && actionRef.current) {
+          setDiffVisible(false);
           if (actionRef.current?.clearSelected){
             actionRef.current?.clearSelected();
           }
@@ -299,34 +344,25 @@ const configs: React.FC<ConfigsProps> = (props) => {
     });
   }
 
-  const editStatusEnums = {
-    0: intl.formatMessage({id:'pages.configs.table.cols.status.0'}),
-    1: intl.formatMessage({id:'pages.configs.table.cols.action.edit'}),
-    2: intl.formatMessage({id:'pages.configs.table.cols.action.delete'}),
-    10: intl.formatMessage({id:'pages.configs.table.cols.status.1'})
-  }
-  const editStatusColors = {
-    0: 'blue',
-    1: 'gold',
-    2: 'red',
-    10: ''
-  }
   const columns: ProColumns<ConfigListItem>[] = [
  
     {
       title: intl.formatMessage({id:'pages.configs.table.cols.g'}),
       dataIndex: 'group',
+      className: styles.mono,
       copyable: true,
       sorter: true,
     },
     {
       title: intl.formatMessage({id:'pages.configs.table.cols.k'}),
       dataIndex: 'key',
+      className: styles.mono,
       copyable: true
     },
     {
       title: intl.formatMessage({id:'pages.configs.table.cols.v'}),
       dataIndex: 'value',
+      className: `${styles.mono} ${styles.val}`,
       search: false,
       ellipsis: true,
       copyable: true,
@@ -335,32 +371,34 @@ const configs: React.FC<ConfigsProps> = (props) => {
     {
       title: intl.formatMessage({id:'pages.configs.table.cols.desc'}),
       dataIndex: 'description',
+      className: styles.muted,
       search: false,
       ellipsis: true,
     },
     {
+      title: intl.formatMessage({id:'pages.configs.table.cols.status'}),
+      dataIndex: 'editStatus',
+      search: false,
+      width: 100,
+      render: (_, record) => {
+        const badge = editStatusBadge(record.editStatus);
+        return <StatusBadge status={badge.status}>{intl.formatMessage({ id: badge.labelId })}</StatusBadge>;
+      },
+    },
+    {
       title: intl.formatMessage({id:'pages.configs.table.cols.create_time'}),
       dataIndex: 'createTime',
+      className: styles.muted,
       search: false,
       valueType: 'dateTime',
-      width: 150,
+      width: 170,
       sorter: true,
     },
     {
-      title: intl.formatMessage({id:'pages.configs.edit_status'}),
-      dataIndex: 'editStatus',
-      search: false,
-      render: (_, record) => (
-         <Tag color={editStatusColors[record.editStatus as keyof typeof editStatusColors]}>
-           {
-              editStatusEnums[record.editStatus as keyof typeof editStatusEnums]
-           }
-         </Tag>
-      ),
-    },
-    {
+      // Kept as a search filter; the status column above already tells pending items apart.
       title: intl.formatMessage({id:'pages.configs.publish_status'}),
       dataIndex: 'onlineStatus',
+      hideInTable: true,
       valueEnum: {
         0: {
           text: intl.formatMessage({id:'pages.configs.table.cols.status.0'}),
@@ -371,7 +409,6 @@ const configs: React.FC<ConfigsProps> = (props) => {
           status: 'Processing'
         }
       },
-      width: 120
     },
     {
       title: intl.formatMessage({id:'pages.configs.table.cols.action'}),
@@ -448,33 +485,114 @@ const configs: React.FC<ConfigsProps> = (props) => {
       ]
     },
   ];
+  const canAdd = checkUserPermission(getFunctions(), functionKeys.Config_Add, appId);
+  const visibility =
+    appPublic === undefined ? null : (
+      <StatusBadge status={appPublic ? 'processing' : 'default'} dot={false}>
+        {intl.formatMessage({ id: `pages.app.inheritanced.${appPublic}` })}
+      </StatusBadge>
+    );
+  const pendingBar =
+    pendingCount > 0 ? (
+      <div className={styles.pending} data-testid="config-pending-bar">
+        <SendOutlined className={styles.pendingIcon} />
+        <span>
+          <b>{intl.formatMessage({ id: 'pages.configs.pending.count' }, { count: pendingCount })}</b>
+          {intl.formatMessage({ id: 'pages.configs.pending.to' })}
+          <EnvTag env={currentEnv} />
+        </span>
+        <span className={styles.pendingSummary}>
+          {intl.formatMessage(
+            { id: 'pages.configs.pending.summary' },
+            {
+              add: waitPublishStatus.addCount,
+              edit: waitPublishStatus.editCount,
+              del: waitPublishStatus.deleteCount,
+            },
+          )}
+        </span>
+        <span className={styles.grow} />
+        <Button icon={<DiffOutlined />} onClick={() => setDiffVisible(true)}>
+          {intl.formatMessage({ id: 'pages.configs.pending.view_diff' })}
+        </Button>
+        <RequireFunction fn={functionKeys.Config_Publish} fallback={null} appId={appId}>
+          <Button
+            data-testid="config-publish-all"
+            type="primary"
+            icon={<SendOutlined />}
+            onClick={() => {
+              publish(appId);
+            }}
+          >
+            {selectedPending.length > 0
+              ? intl.formatMessage(
+                  { id: 'pages.configs.pending.publish_selected_to' },
+                  { count: selectedPending.length, env: currentEnv },
+                )
+              : intl.formatMessage({ id: 'pages.configs.pending.publish_to' }, { env: currentEnv })}
+          </Button>
+        </RequireFunction>
+      </div>
+    ) : (
+      <div className={styles.published}>
+        <CheckCircleOutlined className={styles.publishedIcon} />
+        <EnvTag env={currentEnv} />
+        <span>{intl.formatMessage({ id: 'pages.configs.pending.none' })}</span>
+      </div>
+    );
   return (
-    <PageContainer pageHeaderRender={
-        ()=>{
-          return <div style={{padding:20, display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-            <span className="ant-page-header-heading-title">
-              {
-                appName
-              }
-            </span>
-            <div>
-            <Radio.Group defaultValue={currentEnv} buttonStyle="solid" size="small" onChange={
-              (e)=>{
-                console.log(e.target.value);
-                setCurrentEnv(e.target.value);
-                actionRef.current?.reload(true);
-              }}>
-                {
-                  envList.map(e=>{
-                    return <Radio.Button value={e} key={e}>{e}</Radio.Button>
-                  })
-                }
-            </Radio.Group>
-            </div>
-          </div>
+    <PageContainer pageHeaderRender={false}>
+      <div className={styles.page}>
+      <PageHeader
+        avatar={appName}
+        title={appName}
+        meta={
+          <>
+            <HashChip value={appId} length={appId.length} copyable />
+            {visibility}
+          </>
         }
-      }>
+        actions={
+          <>
+            {canPublish && (
+              <Button icon={<HistoryOutlined />} onClick={() => setVersionHistoryFormModalVisible(true)}>
+                {intl.formatMessage({ id: 'pages.config.history.title' })}
+              </Button>
+            )}
+            {canAdd && (
+              <Button icon={<UploadOutlined />} onClick={() => setjsonImportFormModalVisible(true)}>
+                {intl.formatMessage({ id: 'pages.configs.table.cols.action.importfromjosnfile' })}
+              </Button>
+            )}
+            {canAdd && (
+              <Button
+                data-testid="config-create"
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setCreateModalVisible(true);
+                }}
+              >
+                {intl.formatMessage({ id: 'pages.configs.from.title.add' })}
+              </Button>
+            )}
+          </>
+        }
+      />
+      <div>
+        <EnvSegmented
+          envs={envList}
+          value={currentEnv}
+          onChange={(env) => {
+            envChanged.current = true;
+            setCurrentEnv(env);
+          }}
+        />
+      </div>
+      {pendingBar}
       <ProTable
+        className={styles.table}
+        cardBordered
         actionRef={actionRef}
         rowKey="id"
         options={
@@ -483,6 +601,10 @@ const configs: React.FC<ConfigsProps> = (props) => {
         columns={columns}
         search={{
           labelWidth: 'auto',
+        }}
+        rowClassName={(record: ConfigListItem) => {
+          const row = editStatusBadge(record.editStatus).rowClass;
+          return row ? styles[row] : '';
         }}
         request={(params, sorter, filter) => {
           let sortField = 'createTime';
@@ -494,66 +616,19 @@ const configs: React.FC<ConfigsProps> = (props) => {
               ascOrDesc = val;
             }
           }
-          console.log(sortField, ascOrDesc);
           return queryConfigs(appId, currentEnv, { sortField, ascOrDesc, ...params })
         }}
-        headerTitle= {
-          <Space size="middle">
-              {waitPublishStatus.addCount > 0 ? (
-                <Badge count={waitPublishStatus.addCount} size="small" offset={[-5, 0]}>
-                  <Tag color="blue">{intl.formatMessage({id:'pages.configs.table.cols.status.0'})}</Tag>
-                </Badge>
-              ) : null}
-              {waitPublishStatus.editCount > 0 ? (
-                <Badge count={waitPublishStatus.editCount} size="small" offset={[-5, 0]}>
-                  <Tag color="gold">{intl.formatMessage({id:'pages.configs.table.cols.action.edit'})}</Tag>
-                </Badge>
-              ) : null}
-              {waitPublishStatus.deleteCount > 0 ? (
-                <Badge count={waitPublishStatus.deleteCount} size="small" offset={[-5, 0]}>
-                  <Tag color="red">{intl.formatMessage({id:'pages.configs.table.cols.action.delete'})}</Tag>
-                </Badge>
-              ) : null}
-          </Space>
-        }
         toolBarRender={() => [
-          <RequireFunction fn={functionKeys.Config_Add} key="add" fallback={null} appId={appId}>
-            <Button data-testid="config-create" type="primary" icon={<PlusOutlined />} onClick={() => { setCreateModalVisible(true); }}>
-              {intl.formatMessage({ id: 'pages.configs.table.cols.action.add' })}
-            </Button>
-          </RequireFunction>
-          ,
-          <RequireFunction fn={functionKeys.Config_Publish} key="publish" fallback={null} appId={appId}>
-            <Button
-              data-testid="config-publish-all"
-              icon={<VerticalAlignTopOutlined />}
-              type="primary"
-              className="success"
-              disabled={
-                waitPublishStatus.addCount + waitPublishStatus.editCount + waitPublishStatus.deleteCount === 0
-              }
-              onClick={() => {
-                publish(appId);
-              }}
-            >
-              {selectedRowsState.filter((x) => x.editStatus !== 10).length > 0
-                ? intl.formatMessage({ id: 'pages.configs.publish_selected' })
-                : intl.formatMessage({ id: 'pages.configs.publish_all' })}
-            </Button>
-          </RequireFunction>
-          ,
           <RequireFunction fn={functionKeys.Config_Publish} key="cancelEdit" fallback={null} appId={appId}>
-            {selectedRowsState.filter((x) => x.editStatus !== 10).length > 0 ? (
+            {selectedPending.length > 0 ? (
               <Button
-                type="primary"
                 icon={<RollbackOutlined />}
-                className="warn"
                 onClick={() => {
                   confirm({
                     content: intl.formatMessage({ id: 'pages.configs.confirm_cancel_selected_edit' }),
                     onOk: async () => {
                       const result = await handleCancelEditSome(
-                        selectedRowsState.filter((x) => x.editStatus !== 10),
+                        selectedPending,
                         currentEnv
                       );
                       if (result) {
@@ -574,9 +649,8 @@ const configs: React.FC<ConfigsProps> = (props) => {
         <RequireFunction fn={functionKeys.Config_Edit} key="deleteSelected" fallback={null} appId={appId}>
           {selectedRowsState.length > 0 ? (
             <Button
-              type="primary"
+              danger
               icon={<DeleteOutlined />}
-              className="danger"
               onClick={() => {
                 confirm({
                   content: intl.formatMessage({ id: 'pages.configs.confirm_delete_selected' }),
@@ -610,23 +684,16 @@ const configs: React.FC<ConfigsProps> = (props) => {
         </RequireFunction>
           ,
           <Dropdown
+            key="more"
             menu={{
               items: [
-                checkUserPermission(getFunctions(), functionKeys.Config_Publish, appId)
-                  ? { key: 'history', label: intl.formatMessage({ id: 'pages.config.history.title' }) }
-                  : null,
-                checkUserPermission(getFunctions(), functionKeys.Config_Add, appId)
+                canAdd
                   ? { key: 'syncEnv', label: intl.formatMessage({ id: 'pages.configs.env_sync' }) }
-                  : null,
-                checkUserPermission(getFunctions(), functionKeys.Config_Add, appId)
-                  ? { key: 'import', label: intl.formatMessage({ id: 'pages.configs.table.cols.action.importfromjosnfile' }) }
                   : null,
                 { key: 'export', label: intl.formatMessage({ id: 'pages.configs.table.cols.action.exportJson' }) },
               ],
               onClick: ({ key }) => {
-                if (key === 'history') setVersionHistoryFormModalVisible(true);
                 if (key === 'syncEnv') setEnvSyncModalVisible(true);
-                if (key === 'import') setjsonImportFormModalVisible(true);
                 if (key === 'export') handleExportJson(appId, currentEnv);
               },
             }}
@@ -635,12 +702,6 @@ const configs: React.FC<ConfigsProps> = (props) => {
             {intl.formatMessage({id: 'pages.configs.more'})} <DownOutlined />
           </Button>
         </Dropdown>
-
-          // <Button key="6" onClick={()=>{
-          //   setTextEditorVisible(true);
-          // }}>
-          //   Edit TEXT
-          // </Button>
         ]}
         rowSelection={{
           onChange: (_, selectedRows) => {
@@ -653,6 +714,14 @@ const configs: React.FC<ConfigsProps> = (props) => {
             return data;
           }
         }
+      />
+      </div>
+      <PendingDiff
+        open={diffVisible}
+        appId={appId}
+        env={currentEnv}
+        onClose={() => setDiffVisible(false)}
+        onPublish={canPublish ? () => publish(appId, true) : undefined}
       />
       {
         jsonImportFormModalVisible&&
@@ -928,4 +997,4 @@ const configs: React.FC<ConfigsProps> = (props) => {
 }
 export default connect(({ settings }: ConnectState) => ({
   darkMode: !!settings.darkMode,
-}))(configs);
+}))(Configs);

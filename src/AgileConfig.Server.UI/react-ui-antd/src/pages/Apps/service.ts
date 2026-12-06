@@ -6,6 +6,12 @@ export async function queryApps(params:AppListParams) {
     params
   });
 }
+
+export async function getApp(id: string) {
+  return request<{ success: boolean; data?: AppListItem }>('app/get', {
+    params: { id }
+  });
+}
  
 
 export async function addApp(params:AppListItem) {

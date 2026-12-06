@@ -1,4 +1,107 @@
 .col_val {
-    max-width: 400px;
+  max-width: 400px;
 }
 
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pending,
+.published {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border-radius: var(--ant-border-radius-lg);
+
+  b {
+    margin-right: 4px;
+    font-weight: 600;
+  }
+}
+
+.pending {
+  background: var(--ant-color-primary-bg);
+  border: 1px solid var(--ant-color-primary-border);
+
+  > span:nth-child(2) {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+  }
+}
+
+.published {
+  color: var(--ant-color-text-secondary);
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+}
+
+.pendingIcon {
+  color: var(--ant-color-primary);
+  font-size: 16px;
+}
+
+.publishedIcon {
+  color: var(--ant-color-success);
+  font-size: 16px;
+}
+
+.pendingSummary {
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+}
+
+.grow {
+  flex: 1;
+}
+
+.mono {
+  font-size: 12.5px;
+  font-family: var(--ant-font-family-code);
+
+  // Copyable/ellipsis cells render an inner Typography that resets the font.
+  :global(.ant-typography) {
+    font-family: inherit;
+  }
+}
+
+.val {
+  max-width: 300px;
+}
+
+.muted {
+  color: var(--ant-color-text-tertiary);
+
+  :global(.ant-typography) {
+    color: inherit;
+  }
+}
+
+.rowAdd,
+.rowEdit,
+.rowDel {
+  > td:first-child {
+    box-shadow: inset 3px 0 0 var(--bar);
+  }
+}
+
+.rowAdd {
+  --bar: var(--ant-color-success);
+}
+
+.rowEdit {
+  --bar: var(--ant-color-warning);
+}
+
+.rowDel {
+  --bar: var(--ant-color-error);
+
+  .mono,
+  .mono :global(.ant-typography) {
+    color: var(--ant-color-text-tertiary);
+    text-decoration: line-through;
+  }
+}
