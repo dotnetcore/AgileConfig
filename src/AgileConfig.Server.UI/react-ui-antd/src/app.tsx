@@ -9,6 +9,8 @@ const buildTheme = (darkMode: boolean) => ({
   token: {
     borderRadius: 4,
     colorPrimary: defaultSettings.colorPrimary,
+    // antd derives colorLink from colorInfo, not colorPrimary.
+    colorLink: defaultSettings.colorPrimary,
   },
 });
 

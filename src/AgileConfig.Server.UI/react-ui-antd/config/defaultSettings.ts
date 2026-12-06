@@ -7,7 +7,7 @@ type DefaultSettings = Partial<ProSettings> & {
 
 const proSettings: DefaultSettings ={
   "navTheme": "light",
-  "colorPrimary": "#1677ff",
+  "colorPrimary": "#722ed1",
   "layout": "mix",
   "contentWidth": "Fluid",
   "fixedHeader": false,
