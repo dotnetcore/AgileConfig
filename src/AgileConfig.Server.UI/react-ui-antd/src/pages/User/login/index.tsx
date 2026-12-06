@@ -76,7 +76,7 @@ const Login: React.FC<LoginProps> = (props) => {
         <div style={
             {
               textAlign: "center",
-              color: "#1890ff",
+              color: "#722ed1",
               fontSize: "16px",
               marginBottom: "20px"
             }
@@ -112,7 +112,7 @@ const Login: React.FC<LoginProps> = (props) => {
               name="password"
               fieldProps={{
                 size: 'large',
-                prefix: <LockTwoTone className={styles.prefixIcon} />,
+                prefix: <LockTwoTone className={styles.prefixIcon} twoToneColor="#722ed1" />,
               }}
               placeholder={intl.formatMessage({
                 id: 'pages.login.password.placeholder',
