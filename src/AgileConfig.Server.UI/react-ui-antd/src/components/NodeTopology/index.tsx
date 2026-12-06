@@ -3,7 +3,6 @@ import type { NodeItem } from '@/pages/Nodes/data';
 import type { NodeSyncState } from '@/utils/nodeSync';
 import { getManagementNode, getNodeSyncState, getServingNodes } from '@/utils/nodeSync';
 import { useIntl } from '@umijs/max';
-import moment from 'moment';
 import React from 'react';
 import { shortHash } from '../HashChip/shortHash';
 import styles from './index.less';
@@ -48,8 +47,6 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) =
   const { db, management: mgmt, centerY } = layout;
   const badgeLabel = formatMessage({ id: 'component.nodeTopology.management' });
   const badgeWidth = pillWidth(badgeLabel);
-  const tagLabel = formatMessage({ id: 'component.nodeTopology.managementTag' });
-  const tagWidth = pillWidth(tagLabel) - 6;
   const managementVersion = management?.snapshotVersion;
   const stateLabel = (state: NodeSyncState) => formatMessage({ id: `component.nodeSync.${state}` });
 
@@ -122,26 +119,8 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) =
           <text className={styles.badgeText} x={mgmt.x + 16 + badgeWidth / 2} y={mgmt.y + 28} textAnchor="middle">
             {badgeLabel}
           </text>
-          <text className={styles.title} x={mgmt.x + 16} y={mgmt.y + 58}>
+          <text className={styles.title} x={mgmt.x + 16} y={mgmt.y + 56}>
             {management ? truncate(management.id, 22) : '-'}
-          </text>
-          <text className={styles.sub} x={mgmt.x + 16} y={mgmt.y + 80}>
-            {managementVersion ? (
-              <>
-                {formatMessage({ id: 'component.nodeTopology.snapshot' })}{' '}
-                <tspan className={`${styles.hash} ${styles.primaryText}`}>{shortHash(managementVersion)}</tspan>
-                {management?.snapshotGeneratedAt &&
-                  formatMessage(
-                    { id: 'component.nodeTopology.generatedAt' },
-                    { time: moment(management.snapshotGeneratedAt).format('HH:mm:ss') },
-                  )}
-              </>
-            ) : (
-              formatMessage({ id: 'component.nodeTopology.noSnapshot' })
-            )}
-          </text>
-          <text className={styles.sub} x={mgmt.x + 16} y={mgmt.y + 100}>
-            {formatMessage({ id: 'component.nodeTopology.capabilities' })}
           </text>
         </g>
 
@@ -169,11 +148,7 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) =
         {items.map((node, index) => {
           const box = layout.services[index];
           const state = getNodeSyncState(node, managementVersion);
-          const isManagement = node.role === 'management';
           const titleY = box.y + (layout.compact ? box.height / 2 + 5 : 27);
-          // The tag sits on the state line of regular boxes, and before the hash on compact boxes.
-          const tagX = layout.compact ? box.x + box.width - 14 - 52 - tagWidth : box.x + box.width - 14 - tagWidth;
-          const tagY = layout.compact ? titleY - 12 : box.y + 37;
           return (
             <g
               key={node.id}
@@ -183,29 +158,14 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) =
               data-role={node.role}
             >
               <title>{`${node.id} · ${stateLabel(state)}${node.snapshotVersion ? ` · ${node.snapshotVersion}` : ''}`}</title>
-              <rect
-                className={`${styles.box} ${isManagement ? styles.mgmtItem : ''}`}
-                x={box.x}
-                y={box.y}
-                width={box.width}
-                height={box.height}
-                rx={10}
-              />
+              <rect className={styles.box} x={box.x} y={box.y} width={box.width} height={box.height} rx={10} />
               <circle className={dotClass[state]} cx={box.x + 16} cy={titleY - 5} r={4} />
               <text className={styles.title} x={box.x + 28} y={titleY}>
-                {truncate(node.id, isManagement && layout.compact ? 9 : 14)}
+                {truncate(node.id, 14)}
               </text>
               <text className={`${styles.hash} ${styles.serviceHash}`} x={box.x + box.width - 14} y={titleY} textAnchor="end">
                 {shortHash(node.snapshotVersion) || '-'}
               </text>
-              {isManagement && (
-                <g data-testid="topology-management-tag">
-                  <rect className={styles.tag} x={tagX} y={tagY} width={tagWidth} height={16} rx={4} />
-                  <text className={styles.tagText} x={tagX + tagWidth / 2} y={tagY + 12} textAnchor="middle">
-                    {tagLabel}
-                  </text>
-                </g>
-              )}
               {!layout.compact && (
                 <text className={styles.sub} x={box.x + 16} y={box.y + 50}>
                   {stateLabel(state)}

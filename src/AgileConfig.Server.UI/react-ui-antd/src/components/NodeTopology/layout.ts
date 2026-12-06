@@ -23,7 +23,7 @@ export const TOPOLOGY_MIN_HEIGHT = 300;
 export const TOPOLOGY_COMPACT_AFTER = 4;
 
 const DB = { x: 16, width: 150, height: 64 };
-const MANAGEMENT = { x: 236, width: 220, height: 112 };
+const MANAGEMENT = { x: 236, width: 220, height: 72 };
 const SERVICE = { x: 546, width: 218 };
 const REGULAR = { height: 64, gap: 36 };
 const COMPACT = { height: 44, gap: 12 };
