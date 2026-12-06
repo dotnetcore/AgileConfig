@@ -38,6 +38,12 @@ The management node and every service node must use the same `node-token`. Servi
 - A service node with a wrong token is rejected (401) and keeps retrying.
 - A management node without a token answers the sync endpoints with 404, so service nodes cannot connect.
 
+## Node id
+
+Every node has an id, shown on the console's node page. The example sets `node__id` to `management` on the management node and to the pod name (Downward API `metadata.name`) on service nodes, so the node page shows which pod is which. Without `node__id` a node generates an id on first start and keeps it in the `node-id` file of its snapshot directory: with the `emptyDir` of the example, every new pod gets a new id; with a persistent volume per replica, the id survives pod restarts.
+
+Ids must differ between nodes. Do not give the replicas of a Deployment one fixed `node__id`. The management node refuses a service node that uses its own id, or the id of another service node that is still connected; both log an error and the refused pod keeps serving clients but is not listed. A pod that restarts under the same id (for example in a StatefulSet) is listed again once its old connection has been silent for 90 seconds.
+
 ## Probes
 
 | Probe | Path | Meaning |
@@ -49,7 +55,7 @@ A management node whose database is unavailable stays ready as long as it has a 
 
 ## Snapshot directory
 
-The snapshot directory (`/app/data/snapshot`) holds the published configuration, including application secrets, **in plain text**, as well as the node id. Protect it like the database files.
+The snapshot directory (`/app/data/snapshot`) holds the published configuration, including application secrets, **in plain text**, as well as the generated node id when `node__id` is not set. Protect it like the database files.
 
 Management node: use a PersistentVolumeClaim (as in the example). After a restart with the database down, the node serves clients from the snapshot on the volume.
 
@@ -59,7 +65,7 @@ Service nodes: choose between
 |---|---|---|
 | Scaling | Deployment, scale freely | StatefulSet, one PVC per replica |
 | Pod restart while the management node is down | Pod has no snapshot and stays not ready | Pod loads the snapshot from its volume and keeps serving |
-| Node id | New id per pod | Stable id per replica |
+| Generated node id (without `node__id`) | New id per pod | Stable id per replica |
 | Plain-text data on disk | Removed with the pod | Kept on the volume; protect it |
 
 Running pods keep serving from memory while the management node is down in both cases. Use persistent volumes when service nodes must survive their own restarts during a management node outage.

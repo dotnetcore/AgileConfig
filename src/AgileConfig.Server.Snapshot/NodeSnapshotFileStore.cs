@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Text;
 
 namespace AgileConfig.Server.Snapshot;
 
 /// <summary>
-///     Keeps the current snapshot and the one before it in a directory.
+///     Keeps the current snapshot and the one before it in a directory, as
+///     <c>snapshot-{generated at, UTC yyyyMMddHHmmss}-{version}</c> files.
 ///     The CURRENT file names the snapshot in use and is replaced atomically.
 /// </summary>
 public sealed class NodeSnapshotFileStore(string directory)
@@ -44,7 +46,7 @@ public sealed class NodeSnapshotFileStore(string directory)
     {
         System.IO.Directory.CreateDirectory(Directory);
 
-        var name = SnapshotPrefix + snapshot.Version;
+        var name = FileName(snapshot);
         var path = Path.Combine(Directory, name);
         var previous = ReadCurrentName();
 
@@ -69,6 +71,17 @@ public sealed class NodeSnapshotFileStore(string directory)
             {
             }
         }
+    }
+
+    /// <summary>
+    ///     File name of a snapshot. It starts with when the management node generated the snapshot, so a service node
+    ///     saving the same snapshot uses the same name.
+    /// </summary>
+    public static string FileName(NodeSnapshot snapshot)
+    {
+        return SnapshotPrefix +
+               snapshot.GeneratedAt.UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + "-" +
+               snapshot.Version;
     }
 
     private IEnumerable<string> SnapshotFiles()

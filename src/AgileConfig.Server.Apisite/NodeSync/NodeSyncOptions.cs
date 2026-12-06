@@ -1,4 +1,5 @@
 using System;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 
 namespace AgileConfig.Server.Apisite.NodeSync;
@@ -7,15 +8,22 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 ///     Node role and sync settings. A node with <c>node:upstream</c> is a service node that syncs its snapshot from
 ///     that management node; without it the node is the management node.
 /// </summary>
-public sealed class NodeSyncOptions
+public sealed partial class NodeSyncOptions
 {
     public const string TokenHeader = "X-AgileConfig-Node-Token";
     public const string SnapshotPath = "/nodesync/snapshot";
     public const string ChannelPath = "/nodesync/ws";
+    public const int MaxNodeIdLength = 253;
+
+    /// <summary>How often a service node reports on the node channel, whatever its sync interval.</summary>
+    public static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(30);
 
     private NodeSyncOptions()
     {
     }
+
+    /// <summary>Configured <c>node:id</c>; null when the id is generated and kept in the snapshot directory.</summary>
+    public string NodeId { get; private init; }
 
     /// <summary>Base address of the management node; null on the management node.</summary>
     public Uri Upstream { get; private init; }
@@ -49,6 +57,18 @@ public sealed class NodeSyncOptions
         return !string.IsNullOrWhiteSpace(configuration["node:upstream"]);
     }
 
+    /// <summary>
+    ///     A node id is 1 to <see cref="MaxNodeIdLength" /> ASCII letters, digits, '.', '-' or '_', starting and
+    ///     ending with a letter or digit, so host names and Kubernetes pod names can be used as they are.
+    /// </summary>
+    public static bool IsValidNodeId(string value)
+    {
+        return value is { Length: > 0 and <= MaxNodeIdLength } && NodeIdPattern().IsMatch(value);
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$", RegexOptions.CultureInvariant)]
+    private static partial Regex NodeIdPattern();
+
     public static NodeSyncOptions From(IConfiguration configuration)
     {
         var interval = configuration.GetValue("node:syncIntervalSeconds", 30);
@@ -56,6 +76,12 @@ public sealed class NodeSyncOptions
 
         var maxStale = configuration.GetValue("node:snapshotMaxStaleSeconds", 0);
         if (maxStale < 0) throw new ArgumentException("node:snapshotMaxStaleSeconds must not be negative.");
+
+        var nodeId = configuration["node:id"]?.Trim();
+        if (string.IsNullOrEmpty(nodeId)) nodeId = null;
+        else if (!IsValidNodeId(nodeId))
+            throw new ArgumentException(
+                $"node:id '{nodeId}' is not valid: use 1 to {MaxNodeIdLength} ASCII letters, digits, '.', '-' or '_', starting and ending with a letter or digit, or leave it empty to generate one.");
 
         var token = configuration["node:token"];
         if (string.IsNullOrWhiteSpace(token)) token = null;
@@ -78,6 +104,7 @@ public sealed class NodeSyncOptions
 
         return new NodeSyncOptions
         {
+            NodeId = nodeId,
             Upstream = upstream,
             Token = token,
             SyncInterval = TimeSpan.FromSeconds(interval),

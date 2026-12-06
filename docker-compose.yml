@@ -12,6 +12,7 @@
 #   AGILECONFIG_IMAGE=...          # optional, defaults to kklldog/agile_config:latest; the roles need 2.0.0 or later
 # then run: docker compose up -d
 #
+# Every node has its own node id (node__id), shown on the console's node page; it must differ between nodes.
 # Each node keeps its configuration snapshot in a volume mounted at /app/data/snapshot.
 # The snapshot holds published configuration in plain text: protect those volumes like the database.
 
@@ -30,7 +31,7 @@ x-ready-check: &ready-check
 x-service-node: &service-node
   image: ${AGILECONFIG_IMAGE:-kklldog/agile_config:latest}
   restart: unless-stopped
-  environment:
+  environment: &service-node-environment
     node__upstream: http://admin:5000/
     node__token: ${AGILECONFIG_NODE_TOKEN:?set AGILECONFIG_NODE_TOKEN}
   healthcheck: *ready-check
@@ -64,6 +65,7 @@ services:
       db__conn: "database=agileconfig;data source=mysql;User Id=root;password=${MYSQL_ROOT_PASSWORD};port=3306"
       saPassword: ${AGILECONFIG_SA_PASSWORD:?set AGILECONFIG_SA_PASSWORD}
       node__token: ${AGILECONFIG_NODE_TOKEN:?set AGILECONFIG_NODE_TOKEN}
+      node__id: admin
     volumes:
       - admin-snapshot:/app/data/snapshot
     healthcheck: *ready-check
@@ -73,6 +75,9 @@ services:
 
   node1:
     <<: *service-node
+    environment:
+      <<: *service-node-environment
+      node__id: node1
     ports:
       - "15001:5000"
     volumes:
@@ -80,6 +85,9 @@ services:
 
   node2:
     <<: *service-node
+    environment:
+      <<: *service-node-environment
+      node__id: node2
     ports:
       - "15002:5000"
     volumes:

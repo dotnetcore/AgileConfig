@@ -45,13 +45,26 @@ public sealed class NodeRequestException(NodeRequestFailure failure, string node
 ///     Management node side of the node channel: the connected service nodes, change notifications to them and
 ///     requests about their clients. Kept in memory only.
 /// </summary>
+/// <remarks>
+///     Each node id is held by one service node process at a time. A connection of the same process (same instance
+///     id) replaces the older one, as after a reconnect. A connection of another process with the same id is refused
+///     while the node holding it is still heard from; once that node has been silent for <see cref="StaleAfter" />
+///     its connection is considered dead and dropped, so a restarted node gets its id back.
+/// </remarks>
 public sealed class NodeSyncHub(ILogger<NodeSyncHub> logger)
 {
     private readonly ConcurrentDictionary<string, Connection> _connections = new();
+    private readonly Lock _identifyLock = new();
     private long _sequence;
 
     /// <summary>How long <see cref="RequestAsync" /> waits for the service node to answer.</summary>
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    ///     How long a service node may be silent before another process may take over its node id. Service nodes
+    ///     report every <see cref="NodeSyncOptions.HeartbeatInterval" />.
+    /// </summary>
+    public TimeSpan StaleAfter { get; set; } = NodeSyncOptions.HeartbeatInterval * 3;
 
     /// <summary>
     ///     Service nodes that have identified themselves. When a node reconnects before its old connection is
@@ -71,7 +84,7 @@ public sealed class NodeSyncHub(ILogger<NodeSyncHub> logger)
     internal void Remove(Connection connection)
     {
         connection.Close();
-        if (_connections.TryRemove(connection.Info.ConnectionId, out _))
+        if (_connections.TryRemove(connection.Info.ConnectionId, out _) && connection.Info.NodeId != null)
             logger.LogInformation("Service node {NodeId} ({RemoteIp}) disconnected from the node channel.",
                 connection.Info.NodeId, connection.Info.RemoteIp);
 
@@ -87,21 +100,84 @@ public sealed class NodeSyncHub(ILogger<NodeSyncHub> logger)
         connection.Info = connection.Info with { LastHeartbeatAt = DateTimeOffset.UtcNow };
     }
 
-    internal void Report(Connection connection, NodeSyncMessage report)
+    /// <summary>
+    ///     Records a report of the node. Returns why the node is refused, or null when the report is accepted.
+    /// </summary>
+    /// <param name="connection">Connection the report arrived on.</param>
+    /// <param name="report">The report.</param>
+    /// <param name="localNodeId">Id of the management node, which no service node may use.</param>
+    internal string Report(Connection connection, NodeSyncMessage report, string localNodeId)
     {
-        var previous = connection.Info;
         var now = DateTimeOffset.UtcNow;
-        connection.Info = previous with
+        ConnectedServiceNode previous;
+        List<Connection> replaced;
+        lock (_identifyLock)
         {
-            NodeId = report.NodeId,
-            SnapshotVersion = report.Version,
-            ClientCount = report.ClientCount,
-            LastReportAt = now,
-            LastHeartbeatAt = now
-        };
-        if (previous.NodeId != report.NodeId)
+            previous = connection.Info;
+            var refusal = Refusal(connection, report, localNodeId, now, out replaced);
+            if (refusal != null)
+            {
+                logger.LogError("Refused service node {NodeId} ({RemoteIp}) on the node channel: {Reason}",
+                    report.NodeId, previous.RemoteIp, refusal);
+                return refusal;
+            }
+
+            connection.InstanceId = report.InstanceId;
+            connection.Info = previous with
+            {
+                NodeId = report.NodeId,
+                SnapshotVersion = report.Version,
+                ClientCount = report.ClientCount,
+                LastReportAt = now,
+                LastHeartbeatAt = now
+            };
+        }
+
+        foreach (var stale in replaced)
+        {
+            logger.LogWarning(
+                "Service node {NodeId} ({RemoteIp}) connected as a new instance; its earlier connection from {StaleRemoteIp}, silent since {LastHeartbeatAt}, is dropped.",
+                report.NodeId, previous.RemoteIp, stale.Info.RemoteIp, stale.Info.LastHeartbeatAt);
+            stale.Socket.Abort();
+        }
+
+        if (previous.NodeId == null)
             logger.LogInformation("Service node {NodeId} ({RemoteIp}) connected to the node channel.", report.NodeId,
                 previous.RemoteIp);
+        return null;
+    }
+
+    private string Refusal(Connection connection, NodeSyncMessage report, string localNodeId, DateTimeOffset now,
+        out List<Connection> replaced)
+    {
+        replaced = [];
+        var nodeId = report.NodeId;
+        if (!NodeSyncOptions.IsValidNodeId(nodeId)) return $"'{nodeId}' is not a valid node id.";
+        if (string.IsNullOrEmpty(report.InstanceId)) return "The report has no instance id.";
+        if (nodeId == localNodeId)
+            return
+                $"node id '{nodeId}' is the management node's own id. Give the service node another node:id.";
+        if (connection.Info.NodeId != null &&
+            (connection.Info.NodeId != nodeId || connection.InstanceId != report.InstanceId))
+            return
+                $"The node reported as '{nodeId}' on a channel opened as '{connection.Info.NodeId}'; a node keeps its id until it reconnects.";
+
+        foreach (var other in _connections.Values)
+        {
+            if (other == connection || other.IsClosed || other.Info.NodeId != nodeId ||
+                other.InstanceId == report.InstanceId) continue;
+
+            if (now - other.Info.LastHeartbeatAt <= StaleAfter)
+            {
+                replaced.Clear();
+                return
+                    $"node id '{nodeId}' is already used by another service node, connected from {other.Info.RemoteIp} since {other.Info.ConnectedAt:O}. Give every service node its own node:id. A restarted node gets its id back once its old connection has been silent for {StaleAfter.TotalSeconds:0} seconds.";
+            }
+
+            replaced.Add(other);
+        }
+
+        return null;
     }
 
     internal void Respond(Connection connection, NodeSyncMessage response)
@@ -204,6 +280,9 @@ public sealed class NodeSyncHub(ILogger<NodeSyncHub> logger)
 
         /// <summary>Order in which connections were accepted; the newest wins for a node id.</summary>
         public long Sequence { get; } = sequence;
+
+        /// <summary>Instance id of the service node process, set by its first accepted report.</summary>
+        public string InstanceId { get; set; }
 
         public ConcurrentDictionary<string, TaskCompletionSource<NodeSyncMessage>> Pending { get; } = new();
 

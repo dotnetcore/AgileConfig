@@ -27,7 +27,8 @@ internal sealed class ServiceNodeTestHost : IDisposable
     private readonly TestServer _server;
 
     public ServiceNodeTestHost(TestNodeSyncTransport transport, string token, string snapshotDirectory,
-        Action<Dictionary<string, string>> configureSettings = null)
+        Action<Dictionary<string, string>> configureSettings = null,
+        Action<IServiceCollection> configureServices = null)
     {
         var contentRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..",
             "src", "AgileConfig.Server.Apisite"));
@@ -46,7 +47,11 @@ internal sealed class ServiceNodeTestHost : IDisposable
             .UseConfiguration(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .ConfigureLogging(logging => logging.ClearProviders())
             .UseStartup<Startup>()
-            .ConfigureTestServices(services => services.AddSingleton<INodeSyncTransport>(transport));
+            .ConfigureTestServices(services =>
+            {
+                services.AddSingleton<INodeSyncTransport>(transport);
+                configureServices?.Invoke(services);
+            });
         _server = new TestServer(builder);
         Client = _server.CreateClient();
     }

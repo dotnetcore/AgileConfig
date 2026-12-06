@@ -8,7 +8,6 @@ using AgileConfig.Server.Apisite.Websocket;
 using AgileConfig.Server.Application;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
-using Microsoft.Extensions.Logging;
 
 namespace AgileConfig.Server.Apisite.NodeSync;
 
@@ -20,20 +19,20 @@ public sealed class NodeDirectory : INodeDirectory
 {
     private readonly IWebsocketCollection _clients;
     private readonly NodeSyncHub _hub;
-    private readonly Lazy<string> _localId;
+    private readonly NodeIdentity _identity;
     private readonly INodeSnapshotStore _store;
 
     public NodeDirectory(NodeSyncHub hub, IWebsocketCollection clients, INodeSnapshotStore store,
-        NodeSnapshotFileStore files, ILogger<NodeDirectory> logger)
+        NodeIdentity identity)
     {
         _hub = hub;
         _clients = clients;
         _store = store;
-        _localId = new Lazy<string>(() => NodeIdentity.LoadOrCreate(files.Directory, logger));
+        _identity = identity;
     }
 
-    /// <summary>Id of the management node, kept in its snapshot directory like a service node's.</summary>
-    public string LocalNodeId => _localId.Value;
+    /// <summary>Id of the management node: <c>node:id</c>, or the id kept in its snapshot directory.</summary>
+    public string LocalNodeId => _identity.NodeId;
 
     public IReadOnlyList<NodeInfo> GetNodes()
     {

@@ -66,25 +66,10 @@ const nodeList: React.FC = () => {
     },
     {
       title: intl.formatMessage({
-        id: 'pages.nodes.address',
-      }),
-      dataIndex: 'address',
-    },
-    {
-      title: intl.formatMessage({
         id: 'pages.nodes.snapshotVersion',
       }),
       dataIndex: 'snapshotVersion',
       ellipsis: true,
-    },
-    {
-      title: intl.formatMessage({
-        id: 'pages.nodes.clientCount',
-      }),
-      dataIndex: 'clientCount',
-      tooltip: intl.formatMessage({
-        id: 'pages.nodes.clientCountTooltip',
-      }),
     },
     {
       title: intl.formatMessage({
@@ -98,13 +83,6 @@ const nodeList: React.FC = () => {
         id: 'pages.nodes.lastHeartbeatAt',
       }),
       dataIndex: 'lastHeartbeatAt',
-      valueType: 'dateTime',
-    },
-    {
-      title: intl.formatMessage({
-        id: 'pages.nodes.lastReportAt',
-      }),
-      dataIndex: 'lastReportAt',
       valueType: 'dateTime',
     },
     {

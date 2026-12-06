@@ -24,6 +24,7 @@ public sealed class NodeSyncMiddleware(
     RequestDelegate next,
     NodeSyncOptions options,
     NodeSyncHub hub,
+    NodeIdentity identity,
     INodeSnapshotStore store,
     IHostApplicationLifetime lifetime,
     ILogger<NodeSyncMiddleware> logger)
@@ -127,7 +128,17 @@ public sealed class NodeSyncMiddleware(
                 var message = await NodeSyncChannel.ReceiveAsync(socket, stopping.Token);
                 if (message == null) break;
                 hub.Touch(connection);
-                if (message.Type == NodeSyncMessage.ReportType) hub.Report(connection, message);
+                if (message.Type == NodeSyncMessage.ReportType)
+                {
+                    var refusal = hub.Report(connection, message, identity.NodeId);
+                    if (refusal != null)
+                    {
+                        await hub.SendAsync(connection,
+                            new NodeSyncMessage { Type = NodeSyncMessage.RefusedType, Error = refusal },
+                            stopping.Token);
+                        break;
+                    }
+                }
                 else if (message.Type == NodeSyncMessage.ResponseType) hub.Respond(connection, message);
             }
         }

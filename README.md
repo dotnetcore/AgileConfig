@@ -97,7 +97,8 @@ Node is just a .net core app . Client connect to the node in real time over webs
 | --- | --- | --- | --- |
 | `node:upstream` | service | empty | http/https address of the management node; makes the node a service node |
 | `node:token` | both | empty | Token shared by the management node and its service nodes. Without it the management node does not expose the sync endpoints |
-| `node:snapshotDir` | both | `data/snapshot` | Snapshot directory (`/app/data/snapshot` in Docker), also holds the `node-id` file |
+| `node:id` | both | empty | Node id: 1 to 253 ASCII letters, digits, `.`, `-` or `_`, starting and ending with a letter or digit (a Kubernetes pod name fits). Must differ between nodes. Empty: generated on first start and kept in the `node-id` file of the snapshot directory |
+| `node:snapshotDir` | both | `data/snapshot` | Snapshot directory (`/app/data/snapshot` in Docker), also holds the generated `node-id` file |
 | `node:syncIntervalSeconds` | both | `30` | Snapshot check interval: against the database, or against the management node |
 | `node:snapshotMaxStaleSeconds` | service | `0` (no limit) | How long a service node may serve a snapshot it could not confirm with the management node |
 

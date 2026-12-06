@@ -69,8 +69,24 @@ public class NodeSnapshotTests
         Assert.AreEqual("中文", loaded.GetEntry("app-a", "DEV").Configs.Single(x => x.Key == "k2").Value);
         Assert.IsNull(loaded.GetApp("app-b").Secret);
         CollectionAssert.AreEquivalent(
-            new[] { "snapshot-" + Snapshot("v2").Version, "snapshot-" + Snapshot("v3").Version },
+            new[] { NodeSnapshotFileStore.FileName(Snapshot("v2")), NodeSnapshotFileStore.FileName(Snapshot("v3")) },
             Directory.GetFiles(_directory, "snapshot-*").Select(Path.GetFileName).ToArray());
+    }
+
+    [TestMethod]
+    public void FileStore_NamesFilesByUtcGenerationTimeAndVersion()
+    {
+        var store = new NodeSnapshotFileStore(_directory);
+        var snapshot = NodeSnapshot.Create(["DEV"], [], [],
+            new DateTimeOffset(2026, 5, 6, 23, 7, 8, TimeSpan.FromHours(8)));
+
+        store.Save(snapshot);
+
+        var name = "snapshot-20260506150708-" + snapshot.Version;
+        CollectionAssert.AreEqual(new[] { name },
+            Directory.GetFiles(_directory, "snapshot-*").Select(Path.GetFileName).ToArray());
+        Assert.AreEqual(name, File.ReadAllText(Path.Combine(_directory, "CURRENT")));
+        Assert.AreEqual(snapshot.Version, new NodeSnapshotFileStore(_directory).Load().Version);
     }
 
     [TestMethod]
@@ -79,7 +95,7 @@ public class NodeSnapshotTests
         var store = new NodeSnapshotFileStore(_directory);
         store.Save(Snapshot("v1"));
         store.Save(Snapshot("v2"));
-        var current = Path.Combine(_directory, "snapshot-" + Snapshot("v2").Version);
+        var current = Path.Combine(_directory, NodeSnapshotFileStore.FileName(Snapshot("v2")));
         var bytes = File.ReadAllBytes(current);
         bytes[^1] ^= 0xFF;
         File.WriteAllBytes(current, bytes);
@@ -97,7 +113,7 @@ public class NodeSnapshotTests
         var store = new NodeSnapshotFileStore(_directory);
         store.Save(Snapshot("v1"));
         // What a crash in the middle of the next save leaves behind.
-        File.WriteAllText(Path.Combine(_directory, "snapshot-" + Snapshot("v2").Version + ".tmp"), "partial");
+        File.WriteAllText(Path.Combine(_directory, NodeSnapshotFileStore.FileName(Snapshot("v2")) + ".tmp"), "partial");
         File.WriteAllText(Path.Combine(_directory, "CURRENT.tmp"), "snapshot-missing");
 
         Assert.AreEqual(Snapshot("v1").Version, store.Load().Version);

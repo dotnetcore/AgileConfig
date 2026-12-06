@@ -85,6 +85,7 @@ public class Startup
             Configuration["node:snapshotDir"] is { Length: > 0 } directory ? directory : "data/snapshot",
             sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath)));
         services.AddSingleton<NodeSnapshotSyncState>();
+        services.AddSingleton<NodeIdentity>();
 
         if (nodeOptions.IsServiceNode)
             ConfigureServiceNodeServices(services, nodeOptions);
