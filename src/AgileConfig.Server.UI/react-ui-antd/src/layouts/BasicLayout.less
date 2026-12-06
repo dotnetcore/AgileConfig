@@ -1,0 +1,57 @@
+// Side menu details the ProLayout tokens do not cover, scoped to the layout root.
+.layout {
+  :global {
+    .ant-pro-sider .ant-layout-sider-children {
+      padding-inline: 8px;
+      border-inline-end-color: var(--ant-color-border-secondary);
+    }
+    .ant-pro-sider-logo {
+      padding: 18px 8px 10px;
+      > a > img {
+        width: 28px;
+        height: 28px;
+      }
+      > a > h1 {
+        height: 28px;
+        margin-inline-start: 10px;
+        color: var(--ant-color-text);
+        font-weight: 650;
+        font-size: 16px;
+        line-height: 28px;
+      }
+    }
+    .ant-pro-sider-logo-collapsed {
+      padding: 18px 0 10px;
+    }
+    .ant-pro-sider .ant-pro-sider-menu {
+      .ant-menu-item {
+        border-radius: 8px;
+      }
+      .ant-menu-item-selected {
+        font-weight: 600;
+      }
+      .ant-menu-item-group-title {
+        padding: 16px 12px 6px;
+        color: var(--ant-color-text-tertiary);
+        font-size: 12px;
+        line-height: 18px;
+      }
+    }
+  }
+}
+
+.siderFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+  a {
+    color: inherit;
+    font-size: 14px;
+    &:hover {
+      color: var(--ant-color-primary);
+    }
+  }
+}

@@ -12,4 +12,8 @@ export default {
     'Client reads are not affected: published configurations are still served from the configuration snapshot.',
   'component.databaseStatus.clientReadsUnavailable':
     'This node has no usable configuration snapshot yet, so clients cannot read configurations either.',
+  'component.dbStatus.available': 'Database OK',
+  'component.dbStatus.initializing': 'Database initializing',
+  'component.dbStatus.unavailable': 'Database unavailable',
+  'component.dbStatus.unknown': 'Status unknown',
 };

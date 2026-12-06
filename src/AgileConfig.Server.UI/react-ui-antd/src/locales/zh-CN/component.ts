@@ -12,4 +12,8 @@ export default {
     '客户端读取不受影响：已发布的配置继续由配置快照提供。',
   'component.databaseStatus.clientReadsUnavailable':
     '当前节点还没有可用的配置快照，客户端暂时也无法读取配置。',
+  'component.dbStatus.available': '数据库正常',
+  'component.dbStatus.initializing': '数据库初始化中',
+  'component.dbStatus.unavailable': '数据库不可用',
+  'component.dbStatus.unknown': '状态未知',
 };

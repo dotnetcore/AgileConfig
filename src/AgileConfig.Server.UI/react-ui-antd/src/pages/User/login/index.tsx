@@ -1,44 +1,39 @@
-import {
-  LockTwoTone,
-  UserOutlined,
-} from '@ant-design/icons';
+import { KeyOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
 import React, { useEffect, useState } from 'react';
 import { ProForm, ProFormText } from '@ant-design/pro-components';
-import { useIntl, connect, FormattedMessage } from '@umijs/max';
+import { useIntl, connect, FormattedMessage, history } from '@umijs/max';
 import type { Dispatch } from '@umijs/max';
-import { history } from '@umijs/max';
+import { Button } from 'antd';
 import type { StateType } from '@/models/login';
 import type { LoginParamsType } from '@/services/login';
 import type { ConnectState } from '@/models/connect';
-import styles from './index.less';
-import { Button } from 'antd';
+import { sys } from '@/services/system';
+import styles from '../components/authForm.less';
 
 export type LoginProps = {
   dispatch: Dispatch;
   userLogin: StateType;
   submitting?: boolean;
 };
-import { sys } from '@/services/system';
 
 const Login: React.FC<LoginProps> = (props) => {
   const { submitting } = props;
   const [type] = useState<string>('account');
   const [ssoEnabled, setSsoEnabled] = useState<boolean>(false);
-  const [ssoLoginButtonText, setSsoLoginButtonText] = useState<string>('SSO Login');
+  const [ssoLoginButtonText, setSsoLoginButtonText] = useState<string>();
   const intl = useIntl();
 
-  useEffect(()=>{
-    sys().then(resp=> {
-      console.log(resp);
+  useEffect(() => {
+    sys().then((resp) => {
       if (!resp.passwordInited) {
         history.replace('/user/initPassword');
       }
       setSsoEnabled(resp.ssoEnabled);
-      if(resp.ssoButtonText) {
+      if (resp.ssoButtonText) {
         setSsoLoginButtonText(resp.ssoButtonText);
       }
-    })
-  },[])
+    });
+  }, []);
 
   const handleSubmit = (values: LoginParamsType) => {
     const { dispatch } = props;
@@ -49,94 +44,78 @@ const Login: React.FC<LoginProps> = (props) => {
   };
   return (
     <div className={styles.main}>
+      <div className={styles.head}>
+        <h3>
+          <FormattedMessage id="pages.login.welcome" />
+        </h3>
+        <p>
+          <FormattedMessage id="pages.login.subtitle" />
+        </p>
+      </div>
       <ProForm
-        initialValues={{
-          autoLogin: true,
-        }}
+        requiredMark={false}
         submitter={{
           render: (_, dom) => dom.pop(),
           submitButtonProps: {
             loading: submitting,
             size: 'large',
-            style: {
-              width: '100%',
-            },
+            block: true,
+            autoInsertSpace: false,
           },
           searchConfig: {
             submitText: intl.formatMessage({
               id: 'pages.login.submit',
-            })
-          }
+            }),
+          },
         }}
         onFinish={(values) => {
           handleSubmit(values as LoginParamsType);
           return Promise.resolve();
         }}
       >
-        <div style={
-            {
-              textAlign: "center",
-              color: "#722ed1",
-              fontSize: "16px",
-              marginBottom: "20px"
-            }
-        }>
-          {
-            intl.formatMessage({
-              id: 'pages.login.accountLogin.tab',
-            })
-          }
-        </div>
         <ProFormText
-              name="userName"
-              fieldProps={{
-                size: 'large',
-                prefix: <UserOutlined className={styles.prefixIcon} />,
-              }}
-              placeholder={intl.formatMessage({
-                id: 'pages.login.username.placeholder',
-              })}
-              rules={[
-                {
-                  required: true,
-                  message: (
-                    <FormattedMessage
-                      id="pages.login.username.required"
-                      defaultMessage="请输入用户名！"
-                    />
-                  ),
-                },
-              ]}
-            />
-        <ProFormText.Password
-              name="password"
-              fieldProps={{
-                size: 'large',
-                prefix: <LockTwoTone className={styles.prefixIcon} twoToneColor="#722ed1" />,
-              }}
-              placeholder={intl.formatMessage({
-                id: 'pages.login.password.placeholder',
-              })}
-              rules={[
-                {
-                  required: true,
-                  message: (
-                    <FormattedMessage
-                      id="pages.login.password.required"
-                      defaultMessage="请输入密码！"
-                    />
-                  ),
-                },
-              ]}
-            />
-        <div
-          style={{
-            marginBottom: 24,
+          name="userName"
+          label={intl.formatMessage({ id: 'pages.login.username.placeholder' })}
+          fieldProps={{
+            size: 'large',
+            autoComplete: 'username',
+            prefix: <UserOutlined />,
           }}
-        >
-        </div>
+          placeholder={intl.formatMessage({ id: 'pages.login.username.input' })}
+          rules={[
+            {
+              required: true,
+              message: <FormattedMessage id="pages.login.username.required" />,
+            },
+          ]}
+        />
+        <ProFormText.Password
+          name="password"
+          label={intl.formatMessage({ id: 'pages.login.password.placeholder' })}
+          fieldProps={{
+            size: 'large',
+            autoComplete: 'current-password',
+            prefix: <KeyOutlined />,
+          }}
+          placeholder={intl.formatMessage({ id: 'pages.login.password.input' })}
+          rules={[
+            {
+              required: true,
+              message: <FormattedMessage id="pages.login.password.required" />,
+            },
+          ]}
+        />
       </ProForm>
-      <Button hidden={!ssoEnabled} type="primary" size='large' style={{ width:'100%', marginTop:'20px' }} href='/sso/login' >{ ssoLoginButtonText }</Button>
+      {ssoEnabled && (
+        <>
+          <div className={styles.or}>
+            <FormattedMessage id="pages.login.or" />
+          </div>
+          <Button size="large" block icon={<SafetyCertificateOutlined />} href="/sso/login">
+            {ssoLoginButtonText || intl.formatMessage({ id: 'pages.login.sso' })}
+          </Button>
+        </>
+      )}
     </div>
   );
 };

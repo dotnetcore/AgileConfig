@@ -1,13 +1,17 @@
 import type { MenuDataItem, ProLayoutProps } from '@ant-design/pro-components';
 import { getMenuData, getPageTitle } from '@ant-design/pro-components';
+import { GithubOutlined } from '@ant-design/icons';
 import { Helmet, HelmetProvider } from 'react-helmet-async';
 import type { ConnectProps } from '@umijs/max';
-import { Link, Outlet, SelectLang, useIntl, connect, FormattedMessage } from '@umijs/max';
-import React from 'react';
+import { Outlet, SelectLang, useIntl, connect, FormattedMessage } from '@umijs/max';
+import React, { useEffect, useState } from 'react';
 import type { ConnectState } from '@/models/connect';
 import DatabaseStatusBanner from '@/components/DatabaseStatusBanner';
+import { appInfo } from '@/services/system';
+import { formatAppVersion, getAppVer, GITHUB_URL } from '@/utils/system';
+import logo from '../assets/logo.svg';
+import BrandArt from './compos/BrandArt';
 import styles from './UserLayout.less';
-import LayoutFooter from './compos/LayoutFooter';
 
 type UserLayoutRoute = Parameters<typeof getMenuData>[0][number];
 type UserLayoutLocation = NonNullable<ProLayoutProps['location']>;
@@ -19,6 +23,7 @@ export type UserLayoutProps = {
   location?: UserLayoutLocation;
 } & Partial<ConnectProps>;
 
+/** Frame of the login and initial password pages: brand panel on the left, form on the right. */
 const UserLayout: React.FC<UserLayoutProps> = (props) => {
   const {
     route = {
@@ -40,34 +45,59 @@ const UserLayout: React.FC<UserLayoutProps> = (props) => {
     breadcrumb,
     ...props,
   });
+
+  const [appVer, setAppVer] = useState(getAppVer);
+  useEffect(() => {
+    let active = true;
+    appInfo().then((info) => {
+      if (active && info?.appVer) {
+        setAppVer(info.appVer);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const version = formatAppVersion(appVer);
+
   return (
     <HelmetProvider>
       <Helmet>
         <title>{title}</title>
       </Helmet>
 
-      <div className={styles.container}>
+      <div className={styles.page}>
         <DatabaseStatusBanner />
-        <div className={styles.lang}>
-          <SelectLang  />
-        </div>
-        <div className={styles.content}>
-          <div className={styles.top}>
-            <div className={styles.header}>
-              <Link to="/">
-                <span className={styles.title}>AgileConfig</span>
-              </Link>
+        <div className={styles.container}>
+          <section className={styles.brand}>
+            <div className={styles.brandLogo}>
+              <img className={styles.brandMark} src={logo} alt="" />
+              AgileConfig
             </div>
-            <div className={styles.desc}>
-              <FormattedMessage
-                id="pages.layouts.userLayout.title"
-                defaultMessage="AgileConfig"
-              />
+            <BrandArt className={styles.art} />
+            <h2 className={styles.brandTitle}>
+              <FormattedMessage id="pages.layouts.userLayout.brand.title" values={{ br: <br /> }} />
+            </h2>
+            <p className={styles.brandDesc}>
+              <FormattedMessage id="pages.layouts.userLayout.brand.subtitle" />
+            </p>
+            <div className={styles.brandFoot}>
+              {version && <span>{version}</span>}
+              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+                <GithubOutlined />
+                dotnetcore/AgileConfig
+              </a>
             </div>
-          </div>
-          {children ?? <Outlet />}
+          </section>
+          <main className={styles.formSide}>
+            <div className={styles.lang}>
+              <SelectLang style={{ width: 32, height: 32, padding: 0, fontSize: 16 }} />
+            </div>
+            <div className={styles.form}>
+              {children ?? <Outlet />}
+            </div>
+          </main>
         </div>
-        <LayoutFooter />
       </div>
     </HelmetProvider>
   );

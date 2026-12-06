@@ -8,7 +8,7 @@ type DefaultSettings = Partial<ProSettings> & {
 const proSettings: DefaultSettings ={
   "navTheme": "light",
   "colorPrimary": "#722ed1",
-  "layout": "mix",
+  "layout": "side",
   "contentWidth": "Fluid",
   "fixedHeader": false,
   "fixSiderbar": true,
@@ -17,7 +17,8 @@ const proSettings: DefaultSettings ={
   "darkMode": false,
   "iconfontUrl": "",
   "menu": {
-    "locale": true
+    "locale": true,
+    "type": "group"
   }
 }
 

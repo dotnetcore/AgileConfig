@@ -38,6 +38,14 @@ export default {
   'resetpassword.update_fail': '修改密码失败。',
   
   'pages.layouts.userLayout.title': 'AgileConfig - 轻量级配置中心',
+  'pages.layouts.userLayout.brand.title': '配置，{br}随时可达',
+  'pages.layouts.userLayout.brand.subtitle': '轻量级分布式配置中心',
+  'pages.login.welcome': '欢迎回来',
+  'pages.login.subtitle': '登录到 AgileConfig 管理控制台',
+  'pages.login.username.input': '请输入用户名',
+  'pages.login.password.input': '请输入密码',
+  'pages.login.or': '或',
+  'pages.login.sso': '使用 SSO 登录',
   'pages.login.accountLogin.tab': '用户名密码登录',
   'pages.login.accountLogin.errorMessage': '错误的密码，请重新再试',
   'pages.login.username.placeholder': '用户名',
@@ -70,6 +78,8 @@ export default {
   'pages.initpassword.tab': '初始化超级管理员密码',
   'pages.initpassword.submit': '确定',
   'pages.initpassword.ag_password.placeholder' : '再次输入密码',
+  'pages.initpassword.ag_password.input': '请再次输入密码',
+  'pages.initpassword.subtitle': '设置完成后，使用 admin 账号登录',
   'pages.initpassword.init_tip': "首次登录前请设置超级管理员密码",
   'pages.initpassword.init_success': "  初始化成功，请使用超级管理员密码重新登录",
 
@@ -176,7 +186,6 @@ export default {
   'pages.logs.table.time': `时间`,
   'pages.logs.table.content': `内容`,
 
-  'pages.configs.breadcrumbName': '配置项',
   'pages.configs.table.cols.g': '组',
   'pages.configs.table.cols.k': '键',
   'pages.configs.table.cols.v': '值',

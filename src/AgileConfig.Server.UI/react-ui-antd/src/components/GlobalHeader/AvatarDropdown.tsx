@@ -9,7 +9,6 @@ import type { CurrentUser } from '@/models/user';
 import HeaderDropdown from '../HeaderDropdown';
 import styles from './index.less';
 import Changepassword from '../ChangePassword/changePassword';
-import avatar from '../../assets/avatar.png'
 
 export type GlobalHeaderRightProps = {
   currentUser?: CurrentUser;
@@ -52,6 +51,13 @@ class AvatarDropdown extends React.Component<GlobalHeaderRightProps,{changePassw
     } = this.props;
     const menuItems: MenuProps['items'] = [
       {
+        key: 'userName',
+        label: currentUser?.name,
+        disabled: true,
+        className: styles.menuUser,
+      },
+      { type: 'divider' },
+      {
         key: 'resetPassword',
         icon: <SettingOutlined />,
         label: intl.formatMessage({ id: 'menu.account.resetPassword' }),
@@ -63,65 +69,40 @@ class AvatarDropdown extends React.Component<GlobalHeaderRightProps,{changePassw
       },
     ];
     return (
-
       currentUser && currentUser.name ? (
-        <div>
-
-        
-          {
-            this.state.changePasswordModalVisible &&
+        <>
+          {this.state.changePasswordModalVisible && (
             <Changepassword
-              onSuccess={
-                ()=>{
-                  const { dispatch } = this.props;
-                  if (dispatch) {
-                    dispatch({
-                      type: 'login/logout',
-                    });
-                  }
-                }
-              }
-              onCancel={
-                ()=>{
-                  this.setState({
-                    changePasswordModalVisible: false
+              onSuccess={() => {
+                const { dispatch } = this.props;
+                if (dispatch) {
+                  dispatch({
+                    type: 'login/logout',
                   });
                 }
-              }
-              changePasswordModalVisible={this.state.changePasswordModalVisible}>
-            </Changepassword>
-          }
-          
-        <HeaderDropdown
-          menu={{ items: menuItems, onClick: this.onMenuClick, selectedKeys: [] }}
-          overlayClassName={styles.menu}
-        >
-          <span className={`${styles.action} ${styles.account}`}>
-            <span className={`${styles.name} anticon`}>
-            <img 
-            style={
-              {
-                height:30,
-                width:30
-              }
-            }
-                 src={avatar}></img>
-                 {
-                   currentUser?.name
-                 }
+              }}
+              onCancel={() => {
+                this.setState({
+                  changePasswordModalVisible: false,
+                });
+              }}
+              changePasswordModalVisible={this.state.changePasswordModalVisible}
+            />
+          )}
+          <HeaderDropdown
+            menu={{ items: menuItems, onClick: this.onMenuClick, selectedKeys: [] }}
+            overlayClassName={styles.menu}
+          >
+            <span className={styles.account} title={currentUser.name}>
+              <span className={styles.avatar} aria-label={currentUser.name}>
+                {currentUser.name.charAt(0).toUpperCase()}
+              </span>
             </span>
-          </span>
-        </HeaderDropdown>
-        </div>
+          </HeaderDropdown>
+        </>
       ) : (
-        <span className={`${styles.action} ${styles.account}`}>
-          <Spin
-            size="small"
-            style={{
-              marginLeft: 8,
-              marginRight: 8,
-            }}
-          />
+        <span className={styles.account}>
+          <Spin size="small" />
         </span>
       )
     );
