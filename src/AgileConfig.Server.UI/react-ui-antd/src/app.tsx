@@ -3,14 +3,40 @@ import { App as AntdApp, ConfigProvider, theme } from 'antd';
 import defaultSettings from '../config/defaultSettings';
 import { getStoredDarkMode, themeChangeEvent } from '@/utils/theme';
 
+// Light palette of the 2.0 console; dark mode keeps antd's derived colors until it is redesigned.
+const lightColorTokens = {
+  colorSuccess: '#1f9d63',
+  colorWarning: '#c77c02',
+  colorError: '#e5484d',
+  colorBgLayout: '#f6f6f9',
+  colorBgContainer: '#ffffff',
+  colorBorderSecondary: '#e7e6ee',
+  colorText: '#1d1b26',
+};
+
 const buildTheme = (darkMode: boolean) => ({
   algorithm: darkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
   cssVar: { key: 'agileconfig' },
   token: {
-    borderRadius: 4,
+    borderRadius: 6,
+    borderRadiusLG: 10,
     colorPrimary: defaultSettings.colorPrimary,
     // antd derives colorLink from colorInfo, not colorPrimary.
+    colorInfo: defaultSettings.colorPrimary,
     colorLink: defaultSettings.colorPrimary,
+    fontFamily:
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+    fontFamilyCode: '"JetBrains Mono", "Cascadia Code", Consolas, monospace',
+    ...(darkMode ? {} : lightColorTokens),
+  },
+  components: {
+    Menu: {
+      itemBorderRadius: 8,
+      itemMarginBlock: 0,
+      groupTitleFontSize: 12,
+      ...(darkMode ? {} : { itemSelectedBg: '#f6efff' }),
+    },
+    Table: darkMode ? {} : { headerBg: 'transparent', rowHoverBg: 'rgba(249, 240, 255, 0.5)' },
   },
 });
 

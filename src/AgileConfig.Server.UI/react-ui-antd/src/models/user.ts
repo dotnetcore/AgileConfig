@@ -18,6 +18,7 @@ export type CurrentUser = {
   userid?: string;
   unreadCount?: number;
   currentCategories?: string[];
+  appVer?: string;
 };
 
 export type UserModelState = {

@@ -40,41 +40,42 @@
             routes: [
               { path: '/', redirect: '/home' },
               { path: '/index.html', redirect: '/home' },
+              // `group` places the entry in the grouped side menu built by BasicLayout.
               {
                 name: 'home', icon: 'Dashboard', path: '/home', component: './Home',
-                category: 'Application'
-              },
-              {
-                name: 'list.node-list', icon: 'Database', path: '/node', component: './Nodes',
-                category: 'Node'
+                category: 'Application', group: 'overview'
               },
               {
                 name: 'list.app-list', icon: 'Appstore', path: '/app', component: './Apps',
-                category: 'Application'
+                category: 'Application', group: 'config'
               },
               {
                 name: 'list.config-list', icon: 'Table', path: '/app/config/:app_id/:app_name', component: './Configs',
-                hideInMenu: true, category: 'Configuration'
+                hideInMenu: true, category: 'Configuration', group: 'config'
+              },
+              {
+                name: 'list.node-list', icon: 'Database', path: '/node', component: './Nodes',
+                category: 'Node', group: 'runtime'
               },
               {
                 name: 'list.client-list', icon: 'Shrink', path: '/client', component: './Clients',
-                category: 'Client'
+                category: 'Client', group: 'runtime'
               },
               {
                 name: 'list.service-list', icon: 'Cloud', path: '/service', component: './Services',
-                category: 'Service'
+                category: 'Service', group: 'runtime'
               },
               {
                 name: 'list.user-list', icon: 'User', path: '/users', component: './User',
-                category: 'User'
+                category: 'User', group: 'system'
               },
               {
                 name: 'list.role-list', icon: 'SafetyCertificate', path: '/roles', component: './Role',
-                category: 'Role'
+                category: 'Role', group: 'system'
               },
               {
                 name: 'list.logs-list', icon: 'Bars', path: '/logs', component: './Logs',
-                category: 'Log'
+                category: 'Log', group: 'system'
               },
               { component: './404' },
             ],

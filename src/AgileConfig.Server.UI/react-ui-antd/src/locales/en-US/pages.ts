@@ -39,6 +39,14 @@ export default {
 
   'pages.layouts.userLayout.title':
     'AgileConfig - a light configuration server',
+  'pages.layouts.userLayout.brand.title': 'Configuration,{br}always reachable',
+  'pages.layouts.userLayout.brand.subtitle': 'Lightweight distributed configuration center',
+  'pages.login.welcome': 'Welcome back',
+  'pages.login.subtitle': 'Sign in to the AgileConfig console',
+  'pages.login.username.input': 'Enter your username',
+  'pages.login.password.input': 'Enter your password',
+  'pages.login.or': 'or',
+  'pages.login.sso': 'Sign in with SSO',
   'pages.login.accountLogin.tab': 'Account Login',
   'pages.login.accountLogin.errorMessage': 'Incorrect username/password（admin/ant.design)',
   'pages.login.username.placeholder': 'Username',
@@ -71,6 +79,8 @@ export default {
 
   'pages.initpassword.tab':"Initialize administrator's password",
   'pages.initpassword.ag_password.placeholder' : 'Password again',
+  'pages.initpassword.ag_password.input': 'Enter the password again',
+  'pages.initpassword.subtitle': 'Then sign in with the admin account',
   'pages.initpassword.submit': 'Submit',
   'pages.initpassword.init_tip': "Please initialize the administrator's password before login .",
   'pages.initpassword.init_success': "Initialize successful , please login use password now .",
@@ -179,7 +189,6 @@ export default {
   'pages.logs.table.time': `LogTime`,
   'pages.logs.table.content': `Content`,
 
-  'pages.configs.breadcrumbName': 'Configurations',
   'pages.configs.table.cols.g': 'Group',
   'pages.configs.table.cols.k': 'Key',
   'pages.configs.table.cols.v': 'Value',

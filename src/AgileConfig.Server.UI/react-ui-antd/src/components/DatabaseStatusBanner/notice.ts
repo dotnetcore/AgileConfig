@@ -38,3 +38,36 @@ export function getDatabaseNotice(status?: NodeStatus | null): DatabaseNotice | 
   }
   return undefined;
 }
+
+export type DbChipTone = 'ok' | 'warn' | 'err' | 'unknown';
+
+export type DbChipState = {
+  tone: DbChipTone;
+  labelId: string;
+};
+
+/**
+ * Decides the database chip in the top bar. Hidden until the first answer arrives and on
+ * service nodes, which have no database; `unknown` when the status could not be read.
+ */
+export function getDbChipState(loaded: boolean, status?: NodeStatus | null): DbChipState | undefined {
+  if (!loaded) {
+    return undefined;
+  }
+  if (!status) {
+    return { tone: 'unknown', labelId: 'component.dbStatus.unknown' };
+  }
+  if (status.role !== 'management') {
+    return undefined;
+  }
+  switch (status.database) {
+    case 'available':
+      return { tone: 'ok', labelId: 'component.dbStatus.available' };
+    case 'initializing':
+      return { tone: 'warn', labelId: 'component.dbStatus.initializing' };
+    case 'unavailable':
+      return { tone: 'err', labelId: 'component.dbStatus.unavailable' };
+    default:
+      return { tone: 'unknown', labelId: 'component.dbStatus.unknown' };
+  }
+}
