@@ -1,7 +1,7 @@
 import { ExclamationCircleOutlined } from '@ant-design/icons';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { PageContainer, ProTable } from '@ant-design/pro-components';
-import { Button, message, Modal } from 'antd';
+import { Button, message, Modal, Space, Typography } from 'antd';
 import HashChip from '@/components/HashChip';
 import StatusBadge from '@/components/StatusBadge';
 import { RequireFunction } from '@/utils/permission';
@@ -44,26 +44,21 @@ const NodeList: React.FC = () => {
   const columns: ProColumns<NodeItem>[] = [
     {
       title: intl.formatMessage({
-        id: 'pages.nodes.management',
-      }),
-      dataIndex: 'role',
-      render: (_, record) =>
-        record.role === 'management' ? (
-          <StatusBadge status="processing" dot={false}>
-            {intl.formatMessage({ id: 'pages.nodes.management.yes' })}
-          </StatusBadge>
-        ) : (
-          <StatusBadge status="default" dot={false}>
-            {intl.formatMessage({ id: 'pages.nodes.management.no' })}
-          </StatusBadge>
-        ),
-    },
-    {
-      title: intl.formatMessage({
         id: 'pages.nodes.id',
       }),
       dataIndex: 'id',
-      copyable: true,
+      render: (_, record) => (
+        <Space size={8}>
+          <Typography.Text copyable>{record.id}</Typography.Text>
+          {record.role === 'management' && (
+            <span data-testid="node-management-tag">
+              <StatusBadge status="processing" dot={false}>
+                {intl.formatMessage({ id: 'pages.nodes.management' })}
+              </StatusBadge>
+            </span>
+          )}
+        </Space>
+      ),
     },
     {
       title: intl.formatMessage({

@@ -427,8 +427,6 @@ export default {
   'pages.nodes.reloadAllContent': 'Notify all clients of every node to reload configuration?',
   'pages.nodes.tooltip': 'The management node and the connected service nodes. A service node is listed while it is connected to the management node.',
   'pages.nodes.management': 'Management',
-  'pages.nodes.management.yes': 'Yes',
-  'pages.nodes.management.no': 'No',
   'pages.nodes.roleManagement': 'Management Node',
   'pages.nodes.id': 'Node ID',
   'pages.nodes.snapshotVersion': 'Snapshot Version',
