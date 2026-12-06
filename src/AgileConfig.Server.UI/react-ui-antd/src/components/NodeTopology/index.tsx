@@ -61,16 +61,27 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) =
         data-testid="node-topology"
       >
         <path className={`${styles.link} ${styles[`db-${dbTone}`]}`} d={layout.dbLink} />
+        {dbTone === 'ok' && (
+          <path className={`${styles.flow} ${styles.flowPrimary}`} d={layout.dbLink} data-testid="topology-flow" />
+        )}
         {services.length === 0 ? (
           <path className={`${styles.link} ${styles.placeholderLink}`} d={layout.serviceLinks[0]} />
         ) : (
-          services.map((node, index) => (
-            <path
-              key={`link-${node.id}`}
-              className={`${styles.link} ${styles[getNodeSyncState(node, managementVersion)]}`}
-              d={layout.serviceLinks[index]}
-            />
-          ))
+          services.map((node, index) => {
+            const state = getNodeSyncState(node, managementVersion);
+            return (
+              <React.Fragment key={`link-${node.id}`}>
+                <path className={`${styles.link} ${styles[state]}`} d={layout.serviceLinks[index]} />
+                {state !== 'offline' && (
+                  <path
+                    className={`${styles.flow} ${state === 'behind' ? styles.flowWarning : ''}`}
+                    d={layout.serviceLinks[index]}
+                    data-testid="topology-flow"
+                  />
+                )}
+              </React.Fragment>
+            );
+          })
         )}
         {services.length > 0 && !layout.compact && (
           <text

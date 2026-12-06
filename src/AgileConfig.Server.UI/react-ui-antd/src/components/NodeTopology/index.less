@@ -86,11 +86,42 @@
 
 .synced {
   stroke: var(--ant-color-success);
+  stroke-opacity: 0.35;
 }
 
 .behind {
   stroke: var(--ant-color-warning);
+  stroke-opacity: 0.45;
   stroke-dasharray: 5 4;
+}
+
+/* Animated overlay on live links (synced, behind, healthy database), as in the mockup. */
+.flow {
+  fill: none;
+  stroke: var(--ant-color-success);
+  stroke-width: 1.6;
+  stroke-dasharray: 3 7;
+  animation: topology-flow 1.4s linear infinite;
+}
+
+.flowWarning {
+  stroke: var(--ant-color-warning);
+}
+
+.flowPrimary {
+  stroke: var(--ant-color-primary);
+}
+
+@keyframes topology-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow {
+    animation: none;
+  }
 }
 
 .offline {
@@ -104,6 +135,7 @@
 
 .db-ok {
   stroke: var(--ant-color-primary);
+  stroke-opacity: 0.35;
 }
 
 .db-warn {

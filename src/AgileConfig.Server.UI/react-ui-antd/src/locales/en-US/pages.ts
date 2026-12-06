@@ -431,8 +431,6 @@ export default {
   'pages.nodes.roleService': 'Service Node',
   'pages.nodes.id': 'Node ID',
   'pages.nodes.snapshotVersion': 'Snapshot Version',
-  'pages.nodes.connectedAt': 'Connected At',
-  'pages.nodes.lastHeartbeatAt': 'Last Heartbeat',
   'pages.nodes.reload': 'Reload Clients',
   'pages.nodes.reloadContent': 'Notify all clients of this node to reload configuration?',
 
@@ -456,9 +454,6 @@ export default {
   'pages.home.greeting.noon': 'Good day, {name}',
   'pages.home.greeting.afternoon': 'Good afternoon, {name}',
   'pages.home.greeting.evening': 'Good evening, {name}',
-  'pages.home.healthy': 'All systems operational',
-  'pages.home.attention': '{count} service node(s) need attention',
-  'pages.home.syncSummary': '{synced} of {total} service nodes on the latest snapshot',
   'pages.home.noServiceNodes': 'No service nodes',
   'pages.home.refresh': 'Refresh',
   'pages.home.kpi.allOnline': 'All online',

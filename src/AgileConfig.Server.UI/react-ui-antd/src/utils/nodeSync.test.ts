@@ -33,7 +33,7 @@ describe('getNodeSyncState', () => {
 });
 
 describe('summarizeNodes', () => {
-  it('counts the service nodes by state against the management version', () => {
+  it('counts the synced service nodes against the management version', () => {
     const summary = summarizeNodes([
       node({ id: 'm', role: 'management', snapshotVersion: 'abc' }),
       node({ id: 'a', snapshotVersion: 'abc' }),
@@ -46,8 +46,6 @@ describe('summarizeNodes', () => {
       total: 4,
       online: 3,
       serviceSynced: 1,
-      serviceBehind: 1,
-      serviceOffline: 1,
     });
   });
 

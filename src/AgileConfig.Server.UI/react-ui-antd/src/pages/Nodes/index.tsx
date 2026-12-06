@@ -76,20 +76,6 @@ const NodeList: React.FC = () => {
     },
     {
       title: intl.formatMessage({
-        id: 'pages.nodes.connectedAt',
-      }),
-      dataIndex: 'connectedAt',
-      valueType: 'dateTime',
-    },
-    {
-      title: intl.formatMessage({
-        id: 'pages.nodes.lastHeartbeatAt',
-      }),
-      dataIndex: 'lastHeartbeatAt',
-      valueType: 'dateTime',
-    },
-    {
-      title: intl.formatMessage({
         id: 'pages.nodes.status',
       }),
       dataIndex: 'online',

@@ -429,8 +429,6 @@ export default {
   'pages.nodes.roleService': '服务节点',
   'pages.nodes.id': '节点标识',
   'pages.nodes.snapshotVersion': '快照版本',
-  'pages.nodes.connectedAt': '连接时间',
-  'pages.nodes.lastHeartbeatAt': '最后心跳时间',
   'pages.nodes.reload': '刷新客户端',
   'pages.nodes.reloadContent': '通知该节点上的所有客户端重新加载配置？',
 
@@ -454,9 +452,6 @@ export default {
   'pages.home.greeting.noon': '中午好，{name}',
   'pages.home.greeting.afternoon': '下午好，{name}',
   'pages.home.greeting.evening': '晚上好，{name}',
-  'pages.home.healthy': '系统运行正常',
-  'pages.home.attention': '{count} 个服务节点需要关注',
-  'pages.home.syncSummary': '{total} 个服务节点中 {synced} 个已同步到最新快照',
   'pages.home.noServiceNodes': '暂无服务节点',
   'pages.home.refresh': '刷新',
   'pages.home.kpi.allOnline': '全部在线',

@@ -75,21 +75,6 @@ const Home: React.FC = () => {
   const userName = getUserInfo()?.name || 'admin';
   const serviceTotal = summary.services.length;
 
-  const attentionCount = summary.serviceBehind + summary.serviceOffline;
-  let headlineStatus = dbLabel;
-  if (dbTone === 'ok') {
-    headlineStatus =
-      attentionCount > 0
-        ? formatMessage({ id: 'pages.home.attention' }, { count: attentionCount })
-        : formatMessage({ id: 'pages.home.healthy' });
-  }
-  const headline = [
-    headlineStatus,
-    serviceTotal > 0
-      ? formatMessage({ id: 'pages.home.syncSummary' }, { total: serviceTotal, synced: summary.serviceSynced })
-      : formatMessage({ id: 'pages.home.noServiceNodes' }),
-  ].join(' · ');
-
   let serviceSub: string | undefined;
   let serviceTone: 'ok' | 'warn' | undefined;
   if (services) {
@@ -109,12 +94,7 @@ const Home: React.FC = () => {
     <PageContainer pageHeaderRender={false}>
       <div className={styles.home}>
         <div className={styles.pageHead}>
-          <div>
-            <h1>{formatMessage({ id: getGreetingId(new Date().getHours()) }, { name: userName })}</h1>
-            <p className={styles.muted} data-testid="home-headline">
-              {headline}
-            </p>
-          </div>
+          <h1>{formatMessage({ id: getGreetingId(new Date().getHours()) }, { name: userName })}</h1>
           <Button icon={<ReloadOutlined />} loading={refreshing} onClick={refresh}>
             {formatMessage({ id: 'pages.home.refresh' })}
           </Button>

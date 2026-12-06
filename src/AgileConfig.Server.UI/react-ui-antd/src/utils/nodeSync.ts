@@ -9,8 +9,6 @@ export type NodeSyncSummary = {
   total: number;
   online: number;
   serviceSynced: number;
-  serviceBehind: number;
-  serviceOffline: number;
 };
 
 export function getManagementNode(nodes: NodeItem[]): NodeItem | undefined {
@@ -34,15 +32,13 @@ export function getNodeSyncState(node: NodeItem, managementVersion?: string): No
 export function summarizeNodes(nodes: NodeItem[]): NodeSyncSummary {
   const management = getManagementNode(nodes);
   const services = nodes.filter((node) => node.role !== 'management');
-  const states = services.map((node) => getNodeSyncState(node, management?.snapshotVersion));
   return {
     management,
     services,
     total: nodes.length,
     online: nodes.filter((node) => node.online).length,
-    serviceSynced: states.filter((state) => state === 'synced').length,
-    serviceBehind: states.filter((state) => state === 'behind').length,
-    serviceOffline: states.filter((state) => state === 'offline').length,
+    serviceSynced: services.filter((node) => getNodeSyncState(node, management?.snapshotVersion) === 'synced')
+      .length,
   };
 }
 
