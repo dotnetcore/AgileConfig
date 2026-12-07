@@ -1,4 +1,7 @@
 // migrated to RequireFunction for permission gating
+import EnvTag from '@/components/EnvTag';
+import PageHeader from '@/components/PageHeader';
+import listStyles from '@/styles/listPage.less';
 import { RequireFunction } from '@/utils/permission';
 import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { ActionType, PageContainer, ProColumns, ProTable } from '@ant-design/pro-components';
@@ -70,6 +73,7 @@ const clients: React.FC = () => {
       dataIndex: 'id',
       search: false,
       ellipsis: true,
+      className: listStyles.mono,
     },
     {
       title: intl.formatMessage({
@@ -78,18 +82,22 @@ const clients: React.FC = () => {
       dataIndex: 'address',
       valueType: 'select',
       request: getNodesForSelect,
+      ellipsis: true,
+      className: listStyles.mono,
     },
     {
       title: intl.formatMessage({
         id: 'pages.client.table.cols.env',
       }),
       dataIndex: 'env',
+      render: (_, record) => (record.env ? <EnvTag env={record.env} /> : '-'),
     },
     {
       title: intl.formatMessage({
         id: 'pages.client.table.cols.appid',
       }),
       dataIndex: 'appId',
+      className: listStyles.mono,
     },
     {
       title: intl.formatMessage({
@@ -97,6 +105,7 @@ const clients: React.FC = () => {
       }),
       dataIndex: 'ip',
       search: false,
+      className: listStyles.mono,
     },
     {
       title: intl.formatMessage({
@@ -126,6 +135,7 @@ const clients: React.FC = () => {
     {
       title: intl.formatMessage({ id: 'pages.client.table.cols.action' }),
       valueType: 'option',
+      width: 180,
       render: (text, record) => [
         <RequireFunction fn="CLIENT_REFRESH" key="refresh" fallback={null}>
           <a
@@ -161,17 +171,24 @@ const clients: React.FC = () => {
     },
   ];
   return (
-    <PageContainer header={{ title: intl.formatMessage({ id: 'pages.client.header.title' }) }}>
-      <ProTable
-        search={{
-          labelWidth: 'auto',
-        }}
-        actionRef={actionRef}
-        options={false}
-        rowKey="id"
-        columns={columns}
-        request={(params, sorter, filter) => queryClients(params)}
-      />
+    <PageContainer pageHeaderRender={false}>
+      <div className={listStyles.page}>
+        <PageHeader
+          title={intl.formatMessage({ id: 'pages.client.header.title' })}
+          description={intl.formatMessage({ id: 'pages.client.description' })}
+        />
+        <ProTable
+          cardBordered
+          search={{
+            labelWidth: 'auto',
+          }}
+          actionRef={actionRef}
+          options={false}
+          rowKey="id"
+          columns={columns}
+          request={(params) => queryClients(params)}
+        />
+      </div>
     </PageContainer>
   );
 };

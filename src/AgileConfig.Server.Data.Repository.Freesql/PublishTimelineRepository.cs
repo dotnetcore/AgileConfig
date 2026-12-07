@@ -1,4 +1,4 @@
-﻿using AgileConfig.Server.Data.Abstraction;
+using AgileConfig.Server.Data.Abstraction;
 using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.Data.Freesql;
 
@@ -21,5 +21,19 @@ public class PublishTimelineRepository : FreesqlRepository<PublishTimeline, stri
             .FirstAsync();
 
         return node?.Id;
+    }
+
+    public async Task<List<PublishTimeline>> GetLatestAsync(string env, IReadOnlyCollection<string> appIds,
+        int count)
+    {
+        if (count <= 0 || appIds is { Count: 0 }) return [];
+
+        var ids = appIds?.ToList();
+        return await freeSql.Select<PublishTimeline>()
+            .Where(x => x.Env == env)
+            .WhereIf(ids != null, x => ids.Contains(x.AppId))
+            .OrderByDescending(x => x.PublishTime)
+            .Take(count)
+            .ToListAsync();
     }
 }

@@ -7,6 +7,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useIntl } from '@umijs/max';
 import type { RoleFormValues, RoleItem } from './data';
 import { createRole, deleteRole, fetchSupportedRolePermissions, queryRoles, updateRole } from '@/services/role';
+import PageHeader from '@/components/PageHeader';
+import listStyles from '@/styles/listPage.less';
 import { RequireFunction } from '@/utils/permission';
 
 const { confirm } = Modal;
@@ -169,11 +171,13 @@ const RolePage: React.FC = () => {
     {
       title: intl.formatMessage({ id: 'pages.role.table.cols.name', defaultMessage: 'Name' }),
       dataIndex: 'name',
+      className: listStyles.name,
     },
     {
       title: intl.formatMessage({ id: 'pages.role.table.cols.description', defaultMessage: 'Description' }),
       dataIndex: 'description',
       search: false,
+      className: listStyles.muted,
     },
     {
       title: intl.formatMessage({ id: 'pages.role.table.cols.system', defaultMessage: 'System Role' }),
@@ -237,38 +241,45 @@ const RolePage: React.FC = () => {
   ];
 
   return (
-    <PageContainer>
-      <ProTable<RoleItem>
-        actionRef={actionRef}
-        rowKey="id"
-        search={false}
-        columns={columns}
-        request={async () => {
-          const response = await queryRoles();
-          const data = response?.data || [];
-          // filter super admin role
-          const filteredData = data.filter((role: RoleItem) => role.name !== 'Super Administrator');
-          return {
-            data: filteredData,
-            success: response?.success ?? false,
-          };
-        }}
-        toolBarRender={() => [
-          <RequireFunction fn="ROLE_ADD" key="add" fallback={null}>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setCurrentRole(undefined);
-                setCreateModalVisible(true);
-              }}
-            >
-              {intl.formatMessage({ id: 'pages.role.table.cols.action.add', defaultMessage: 'Add Role' })}
-            </Button>
-          </RequireFunction>,
-        ]}
-      />
-
+    <PageContainer pageHeaderRender={false}>
+      <div className={listStyles.page}>
+        <PageHeader
+          title={intl.formatMessage({ id: 'menu.list.role-list' })}
+          description={intl.formatMessage({ id: 'pages.role.description' })}
+          actions={
+            <RequireFunction fn="ROLE_ADD" fallback={null}>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setCurrentRole(undefined);
+                  setCreateModalVisible(true);
+                }}
+              >
+                {intl.formatMessage({ id: 'pages.role.table.cols.action.add', defaultMessage: 'Add Role' })}
+              </Button>
+            </RequireFunction>
+          }
+        />
+        <ProTable<RoleItem>
+          cardBordered
+          options={false}
+          actionRef={actionRef}
+          rowKey="id"
+          search={false}
+          columns={columns}
+          request={async () => {
+            const response = await queryRoles();
+            const data = response?.data || [];
+            // filter super admin role
+            const filteredData = data.filter((role: RoleItem) => role.name !== 'Super Administrator');
+            return {
+              data: filteredData,
+              success: response?.success ?? false,
+            };
+          }}
+        />
+      </div>
       <ModalForm<RoleFormValues>
         title={intl.formatMessage({ id: 'pages.role.form.title.add', defaultMessage: 'Add Role' })}
         open={createModalVisible}

@@ -492,5 +492,15 @@ export default {
   'pages.home.snapshot.file': 'File',
   'pages.home.snapshot.progress': 'Sync',
   'pages.home.snapshot.progressText': '{synced} / {total} service nodes synced',
-
+  'pages.home.yesterday': 'Yesterday {time}',
+  'pages.home.recentPublishes.title': 'Recent publishes',
+  'pages.home.recentPublishes.allLogs': 'All logs',
+  'pages.home.recentPublishes.empty': 'No publishes yet',
+  'pages.home.recentPublishes.defaultLog': 'Published configuration',
+  'pages.home.recentVisit.empty': 'No recently visited apps',
+  'pages.client.description': 'Configuration clients currently connected to each node. Reload their configuration or force them offline.',
+  'pages.services.description': 'Service instances registered on the management node and their health.',
+  'pages.user.description': 'Console accounts, their teams and roles.',
+  'pages.role.description': 'A role is a set of function permissions that can be assigned to users.',
+  'pages.logs.description': 'Audit log of system operations and publishes.',
 };

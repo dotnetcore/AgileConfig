@@ -57,35 +57,39 @@ ol {
 
 //customer
 .ant-btn-primary.danger {
-  border-color:#ff4d4f;
-  background-color: #ff4d4f;
+  background-color: var(--ant-color-error);
+  border-color: var(--ant-color-error);
 }
 .ant-btn-primary.danger:hover {
-  border-color:#ff7875;
-  background-color: #ff7875;
+  background-color: var(--ant-color-error-hover);
+  border-color: var(--ant-color-error-hover);
 }
 
 .ant-btn-primary.warn {
-  border-color:#ffa940;
-  background-color: #ffa940;
+  background-color: var(--ant-color-warning);
+  border-color: var(--ant-color-warning);
 }
 .ant-btn-primary.warn:hover {
-  border-color:#ffc069;
-  background-color: #ffc069;
+  background-color: var(--ant-color-warning-hover);
+  border-color: var(--ant-color-warning-hover);
 }
 
 .ant-btn-primary.success:not(:disabled) {
-  border-color:#52c41a;
-  background-color: #52c41a;
+  background-color: var(--ant-color-success);
+  border-color: var(--ant-color-success);
 }
 .ant-btn-primary.success:not(:disabled):hover {
-  border-color:#73d13d;
-  background-color: #73d13d;
+  background-color: var(--ant-color-success-hover);
+  border-color: var(--ant-color-success-hover);
 }
-
+// antd CSS variables are scoped below body, so the fallbacks mirror colorBgLayout in app.tsx.
 body {
   color: var(--ant-color-text, rgba(0, 0, 0, 0.88));
-  background: var(--ant-color-bg-layout, #f5f5f5);
+  background: var(--ant-color-bg-layout, #f6f6f9);
+}
+html.dark-mode body {
+  color: var(--ant-color-text, rgba(255, 255, 255, 0.88));
+  background: var(--ant-color-bg-layout, #0f0e14);
 }
 
 .ant-design-pro.ant-pro-layout .ant-pro-layout-container {

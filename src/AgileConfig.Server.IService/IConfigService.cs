@@ -132,6 +132,13 @@ public interface IConfigService : IDisposable
     Task<List<PublishTimeline>> GetPublishTimelineHistoryAsync(string appId, string env);
 
     /// <summary>
+    ///     The latest publish records across every environment, newest first.
+    /// </summary>
+    /// <param name="appIds">Only records of these applications; <c>null</c> for every application.</param>
+    /// <param name="count">Maximum number of records.</param>
+    Task<List<PublishTimeline>> GetLatestPublishTimelinesAsync(IReadOnlyCollection<string> appIds, int count);
+
+    /// <summary>
     ///     Retrieve the list of publish details for the application.
     /// </summary>
     /// <param name="appId">Application ID whose publish details are requested.</param>

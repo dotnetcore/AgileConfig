@@ -1,4 +1,10 @@
-import { ENV_COLORS, FALLBACK_ENV_COLORS, getEnvColor, withAlpha } from './envColor';
+import {
+  ENV_COLORS,
+  FALLBACK_ENV_COLORS,
+  FALLBACK_ENV_COLORS_DARK,
+  getEnvColor,
+  withAlpha,
+} from './envColor';
 
 describe('getEnvColor', () => {
   it('uses the fixed colors of the built-in environments', () => {
@@ -27,6 +33,15 @@ describe('getEnvColor', () => {
 
   it('handles an empty name', () => {
     expect(FALLBACK_ENV_COLORS).toContain(getEnvColor(undefined));
+  });
+
+  it('uses the dark palette on the dark theme', () => {
+    expect(getEnvColor('DEV', true)).toBe('#2bc4c4');
+    expect(getEnvColor('TEST', true)).toBe('#7090ff');
+    expect(getEnvColor('STAGING', true)).toBe('#f0943a');
+    expect(getEnvColor('prod', true)).toBe('#ff6b6f');
+    const light = FALLBACK_ENV_COLORS.indexOf(getEnvColor('UAT'));
+    expect(getEnvColor('UAT', true)).toBe(FALLBACK_ENV_COLORS_DARK[light]);
   });
 });
 
