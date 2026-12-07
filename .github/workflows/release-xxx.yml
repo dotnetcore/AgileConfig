@@ -135,6 +135,8 @@ jobs:
         builder: ${{ steps.buildx.outputs.name }}
         context: .
         platforms: ${{ env.PLATFORMS }}
+        provenance: false
+        sbom: false
         push: true
         tags: |
           kklldog/agile_config:${{ env.RELEASE_TAG }}
