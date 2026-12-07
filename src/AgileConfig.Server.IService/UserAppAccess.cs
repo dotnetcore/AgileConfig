@@ -28,6 +28,11 @@ public sealed class UserAppAccess
 
     public bool IsAdmin { get; }
 
+    /// <summary>
+    ///     The applications a restricted user may operate on; empty for administrators, who are not restricted.
+    /// </summary>
+    public IReadOnlyCollection<string> AppIds => _appIds;
+
     public static UserAppAccess Admin(string userId)
     {
         return new UserAppAccess(userId, true, []);

@@ -58,7 +58,6 @@ const layoutSpacingToken: ProLayoutProps['token'] = {
     paddingBlockPageContainerContent: 24,
   },
 };
-// Light only: ProLayout's realDark algorithm keeps its own dark palette.
 const lightLayoutToken: ProLayoutProps['token'] = {
   ...layoutSpacingToken,
   bgLayout: '#f6f6f9',
@@ -74,7 +73,27 @@ const lightLayoutToken: ProLayoutProps['token'] = {
     menuHeight: 36,
   },
 };
-
+const darkLayoutToken: ProLayoutProps['token'] = {
+  ...layoutSpacingToken,
+  bgLayout: '#0f0e14',
+  colorTextAppListIcon: '#b4b1c4',
+  sider: {
+    colorMenuBackground: '#13121a',
+    colorMenuItemDivider: 'transparent',
+    colorBgMenuItemHover: 'rgba(255, 255, 255, 0.04)',
+    colorBgMenuItemSelected: 'rgba(154, 92, 230, 0.16)',
+    colorTextMenu: '#b4b1c4',
+    colorTextMenuItemHover: '#ecebf3',
+    colorTextMenuSelected: '#c9a3f5',
+    colorTextMenuActive: '#ecebf3',
+    colorTextMenuTitle: '#ecebf3',
+    colorTextMenuSecondary: '#7f7c92',
+    colorTextCollapsedButton: '#b4b1c4',
+    colorTextCollapsedButtonHover: '#ecebf3',
+    colorBgCollapsedButton: '#1d1c25',
+    menuHeight: 36,
+  },
+};
 const noMatch = (
   <Result
     status={403}
@@ -188,7 +207,7 @@ const BasicLayout: React.FC<BasicLayoutProps> = (props) => {
       {...settings}
       className={styles.layout}
       siderWidth={232}
-      token={darkMode ? layoutSpacingToken : lightLayoutToken}
+      token={darkMode ? darkLayoutToken : lightLayoutToken}
       contentStyle={{ padding: 0 }}
       route={props.route || layoutRoute}
       location={location}

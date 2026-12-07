@@ -15,3 +15,6 @@ export async function queryServerNodeStatus() {
 export async function queryServiceCount() {
     return request('report/serviceCount');
 }
+export async function queryRecentPublishes(top: number) {
+    return request('config/recentPublishes', { params: { top } });
+}

@@ -19,6 +19,24 @@ export const FALLBACK_ENV_COLORS: readonly string[] = [
   '#595959',
 ];
 
+/** Fixed colors of the built-in environments on the dark theme. */
+export const ENV_COLORS_DARK: Readonly<Record<string, string>> = {
+  DEV: '#2bc4c4',
+  TEST: '#7090ff',
+  STAGING: '#f0943a',
+  PROD: '#ff6b6f',
+};
+
+/** Lighter versions of {@link FALLBACK_ENV_COLORS} for the dark theme, in the same order. */
+export const FALLBACK_ENV_COLORS_DARK: readonly string[] = [
+  '#e0569f',
+  '#8cc63f',
+  '#c9934a',
+  '#3bb0c4',
+  '#7f9ccc',
+  '#a3a1b0',
+];
+
 const normalize = (env: string) => env.trim().toUpperCase();
 
 /** Stable non-negative string hash (djb2). */
@@ -30,14 +48,18 @@ export function hashString(value: string): number {
   return hash >>> 0;
 }
 
-/** Color of an environment; names outside the built-in four get a stable color from the fallback palette. */
-export function getEnvColor(env?: string | null): string {
+/**
+ * Color of an environment; names outside the built-in four get a stable color from the fallback palette.
+ * `dark` selects the dark-theme palette.
+ */
+export function getEnvColor(env?: string | null, dark = false): string {
   const name = normalize(env ?? '');
-  const fixed = ENV_COLORS[name];
+  const fixed = (dark ? ENV_COLORS_DARK : ENV_COLORS)[name];
   if (fixed) {
     return fixed;
   }
-  return FALLBACK_ENV_COLORS[hashString(name) % FALLBACK_ENV_COLORS.length];
+  const fallback = dark ? FALLBACK_ENV_COLORS_DARK : FALLBACK_ENV_COLORS;
+  return fallback[hashString(name) % fallback.length];
 }
 
 /** `#rrggbb` (or `#rgb`) with an alpha channel, as `rgba(...)`. */

@@ -490,5 +490,15 @@ export default {
   'pages.home.snapshot.file': '快照文件',
   'pages.home.snapshot.progress': '同步进度',
   'pages.home.snapshot.progressText': '{synced} / {total} 个服务节点已同步',
-
+  'pages.home.yesterday': '昨天 {time}',
+  'pages.home.recentPublishes.title': '最近发布',
+  'pages.home.recentPublishes.allLogs': '全部日志',
+  'pages.home.recentPublishes.empty': '暂无发布记录',
+  'pages.home.recentPublishes.defaultLog': '发布配置',
+  'pages.home.recentVisit.empty': '暂无访问记录',
+  'pages.client.description': '当前连接到各节点的配置客户端，可刷新配置或强制断开。',
+  'pages.services.description': '注册到管理节点的服务实例及其健康状态。',
+  'pages.user.description': '管理控制台账号、所属团队与角色。',
+  'pages.role.description': '角色定义了一组功能权限，可分配给用户。',
+  'pages.logs.description': '系统操作与发布审计日志。',
 };

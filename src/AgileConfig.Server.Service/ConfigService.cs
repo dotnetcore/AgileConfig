@@ -545,6 +545,26 @@ public class ConfigService : IConfigService
         return list;
     }
 
+    public async Task<List<PublishTimeline>> GetLatestPublishTimelinesAsync(IReadOnlyCollection<string> appIds,
+        int count)
+    {
+        if (count <= 0 || appIds is { Count: 0 }) return [];
+
+        var result = new List<PublishTimeline>();
+        var envs = await _settingService.GetEnvironmentList();
+        foreach (var env in envs)
+        {
+            using var repository = _publishTimelineRepositoryAccsssor(env);
+            result.AddRange(await repository.GetLatestAsync(env, appIds, count));
+        }
+
+        return result
+            .OrderByDescending(x => x.PublishTime)
+            .ThenByDescending(x => x.Version)
+            .Take(count)
+            .ToList();
+    }
+
     public async Task<List<PublishDetail>> GetPublishDetailListAsync(string appId, string env)
     {
         using var repository = _publishDetailRepositoryAccessor(env);

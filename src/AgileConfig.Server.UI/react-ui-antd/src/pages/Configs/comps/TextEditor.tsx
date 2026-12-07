@@ -81,7 +81,7 @@ const TextEditor: React.FC<TextEditorProps> = (props) => {
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <div
             style={{
-              color: '#999',
+              color: 'var(--ant-color-text-tertiary)',
               fontSize: '12px',
             }}
           >

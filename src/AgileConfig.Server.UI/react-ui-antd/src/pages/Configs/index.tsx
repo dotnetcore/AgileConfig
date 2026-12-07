@@ -230,7 +230,7 @@ const Configs: React.FC<ConfigsProps> = (props) => {
   }>();
   useEffect(()=>{
     saveVisitApp(appId,appName);
-  },[]);
+  },[appId, appName]);
   const [createModalVisible, setCreateModalVisible] = useState<boolean>(false);
   const [updateModalVisible, setUpdateModalVisible] = useState<boolean>(false);
   const [modifyLogsModalVisible, setmodifyLogsModalVisible] = useState<boolean>(false);

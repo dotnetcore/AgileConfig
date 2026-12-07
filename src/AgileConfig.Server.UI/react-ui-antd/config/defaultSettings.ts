@@ -2,7 +2,9 @@ import type { Settings as ProSettings } from '@ant-design/pro-components';
 
 type DefaultSettings = Partial<ProSettings> & {
   pwa: boolean;
+  /** Resolved from themePreference; true when the console is dark. */
   darkMode: boolean;
+  themePreference: 'light' | 'dark' | 'system';
 };
 
 const proSettings: DefaultSettings ={
@@ -15,6 +17,7 @@ const proSettings: DefaultSettings ={
   "title": "AgileConfig",
   "pwa": false,
   "darkMode": false,
+  "themePreference": "system",
   "iconfontUrl": "",
   "menu": {
     "locale": true,

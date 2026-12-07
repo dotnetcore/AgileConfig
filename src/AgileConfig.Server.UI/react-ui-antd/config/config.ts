@@ -29,13 +29,6 @@ export default defineConfig({
   routes,
   title: false,
   ignoreMomentLocale: true,
-  // @umijs/plugins injects antd v4 less variables (blue #1890ff) as modifyVars, which
-  // override src/styles/variables.less; keep the primary-color vars in sync with it here.
-  theme: {
-    'primary-color': 'var(--ant-color-primary, #722ed1)',
-    'primary-1': 'var(--ant-color-primary-bg, #f9f0ff)',
-    'primary-6': 'var(--ant-color-primary, #722ed1)',
-  },
   proxy: proxy[proxyEnv],
   manifest: {
     basePath: '/a/',

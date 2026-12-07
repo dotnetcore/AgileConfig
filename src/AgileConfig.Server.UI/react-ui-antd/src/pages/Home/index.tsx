@@ -20,6 +20,7 @@ import { Link, useIntl } from '@umijs/max';
 import { Button } from 'antd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import LatestVisitApps from './comps/latestVisitApps';
+import RecentPublishes from './comps/recentPublishes';
 import SnapshotCard from './comps/snapshotCard';
 import { getGreetingId } from './greeting';
 import styles from './index.less';
@@ -174,7 +175,13 @@ const Home: React.FC = () => {
           />
         </div>
 
-        <LatestVisitApps />
+        <div className={styles.g21}>
+
+          <RecentPublishes />
+
+          <LatestVisitApps />
+
+        </div>
       </div>
     </PageContainer>
   );

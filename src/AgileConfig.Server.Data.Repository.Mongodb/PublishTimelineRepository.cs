@@ -1,4 +1,4 @@
-﻿namespace AgileConfig.Server.Data.Repository.Mongodb;
+namespace AgileConfig.Server.Data.Repository.Mongodb;
 
 public class PublishTimelineRepository : MongodbRepository<PublishTimeline, string>, IPublishTimelineRepository
 {
@@ -18,5 +18,18 @@ public class PublishTimelineRepository : MongodbRepository<PublishTimeline, stri
             "DESC");
 
         return nodes?.FirstOrDefault()?.Id;
+    }
+
+    public async Task<List<PublishTimeline>> GetLatestAsync(string env, IReadOnlyCollection<string> appIds,
+        int count)
+    {
+        if (count <= 0 || appIds is { Count: 0 }) return [];
+
+        if (appIds == null)
+            return await QueryPageAsync(x => x.Env == env, 1, count, nameof(PublishTimeline.PublishTime), "DESC");
+
+        var ids = appIds.ToList();
+        return await QueryPageAsync(x => x.Env == env && ids.Contains(x.AppId), 1, count,
+            nameof(PublishTimeline.PublishTime), "DESC");
     }
 }
