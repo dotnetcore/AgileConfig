@@ -16,6 +16,7 @@ permissions:
 
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  PLATFORMS: linux/amd64,linux/arm64
 
 jobs:
   build-reactapp:
@@ -106,13 +107,38 @@ jobs:
       env:
         VERSION: ${{ steps.release-info.outputs.version }}
       run: zip -r "$GITHUB_WORKSPACE/agileconfig-server-$VERSION.zip" .
-    - name: Push version image to Docker Hub
-      uses: docker/build-push-action@v1
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v3
+
+    - name: Login to Docker Hub
+      uses: docker/login-action@v4
       with:
         username: ${{ secrets.DOCKER_HUB_NAME }}
         password: ${{ secrets.DOCKER_HUB_PASSWORD }}
-        repository: kklldog/agile_config
-        tags: ${{ env.RELEASE_TAG }}
+
+    - name: Login to Aliyun Container Registry
+      uses: docker/login-action@v4
+      with:
+        registry: registry.cn-shanghai.aliyuncs.com
+        username: ${{ secrets.ALI_REGISTRY_USERNAME }}
+        password: ${{ secrets.ALI_REGISTRY_PASSWORD }}
+
+    - name: Set up Docker Buildx
+      id: buildx
+      uses: docker/setup-buildx-action@v3
+      with:
+        driver: docker-container
+
+    - name: Build and push multi-arch version image
+      uses: docker/build-push-action@v6
+      with:
+        builder: ${{ steps.buildx.outputs.name }}
+        context: .
+        platforms: ${{ env.PLATFORMS }}
+        push: true
+        tags: |
+          kklldog/agile_config:${{ env.RELEASE_TAG }}
+          registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:${{ env.RELEASE_TAG }}
     - name: Create GitHub release
       uses: ncipollo/release-action@v1
       with:
