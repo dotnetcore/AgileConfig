@@ -43,6 +43,7 @@ const renderPermissionTag = (props: CustomTagProps) => {
       onMouseDown={onPreventMouseDown}
       closable={closable}
       onClose={onClose}
+      style={{ marginBlock: 2, marginInlineEnd: 6 }}
     >
       {label}
     </Tag>
@@ -202,7 +203,7 @@ const RolePage: React.FC = () => {
           return <Tag>{intl.formatMessage({ id: 'pages.role.permissions.all', defaultMessage: '所有权限' })}</Tag>;
         }
         return (
-          <Space size={[0, 4]} wrap>
+          <Space size={[6, 6]} wrap>
             {fns.map((fn) => {
               return (
                 <Tag color={getPermissionTagColor(fn)} key={`${record.id}-${fn}`}>
