@@ -44,6 +44,8 @@ import functionKeys from '@/models/functionKeys';
 import { current } from '@/services/user';
 import { getAuthority, getUserInfo, setAuthority, setFunctions } from '@/utils/authority';
 import { RequireFunction } from '@/utils/permission';
+import PageHeader from '@/components/PageHeader';
+import styles from './index.less';
 
 const { confirm } = Modal;
 
@@ -196,7 +198,7 @@ const buildExportFileName = () => {
 
 const handleExportApps = async (apps: AppListItem[]) => {
   const intl = getIntl(getLocale());
-  const hide = message.loading('导出中...');
+  const hide = message.loading(intl.formatMessage({ id: 'pages.app.export.exporting' }));
   try {
     const file = await exportApps(apps.map((item) => item.id));
     hide();
@@ -209,7 +211,7 @@ const handleExportApps = async (apps: AppListItem[]) => {
     a.click();
     URL.revokeObjectURL(a.href);
     document.body.removeChild(a);
-    message.success('导出成功');
+    message.success(intl.formatMessage({ id: 'pages.app.export.success' }));
     return true;
   } catch (error) {
     hide();
@@ -305,6 +307,7 @@ const appList: React.FC = (props) => {
         id: 'pages.app.table.cols.appname',
       }),
       dataIndex: 'name',
+      className: styles.name,
       sorter: true,
     },
     {
@@ -312,6 +315,7 @@ const appList: React.FC = (props) => {
         id: 'pages.app.table.cols.appid',
       }),
       dataIndex: 'id',
+      className: styles.mono,
       copyable: true,
       sorter: true,
     },
@@ -338,6 +342,7 @@ const appList: React.FC = (props) => {
         id: 'pages.app.table.cols.create_time',
       }),
       dataIndex: 'createTime',
+      className: styles.muted,
       valueType: 'dateTime',
       search: false,
       sorter: true,
@@ -375,7 +380,7 @@ const appList: React.FC = (props) => {
       render: (_, record) => (
         <Space>
           {record.inheritancedAppNames?.map((name: string) => (
-            <Tag color="blue" key={name}>
+            <Tag key={name}>
               {name}
             </Tag>
           ))}
@@ -475,8 +480,42 @@ const appList: React.FC = (props) => {
     },
   ];
   return (
-    <PageContainer>
+    <PageContainer pageHeaderRender={false}>
+      <div className={styles.page}>
+      <PageHeader
+        title={intl.formatMessage({ id: 'pages.app.title' })}
+        description={intl.formatMessage({ id: 'pages.app.description' })}
+        actions={
+          <>
+            <AuthorizedEle judgeKey={functionKeys.App_Add}>
+              <Button
+                icon={<UploadOutlined />}
+                onClick={() => {
+                  setImportModalVisible(true);
+                }}
+              >
+                {intl.formatMessage({ id: 'pages.app.import.button' })}
+              </Button>
+            </AuthorizedEle>
+            <AuthorizedEle judgeKey={functionKeys.App_Add}>
+              <Button
+                data-testid="app-create"
+                icon={<PlusOutlined />}
+                type="primary"
+                onClick={() => {
+                  setCreateModalVisible(true);
+                }}
+              >
+                {intl.formatMessage({
+                  id: 'pages.app.table.cols.action.add',
+                })}
+              </Button>
+            </AuthorizedEle>
+          </>
+        }
+      />
       <ProTable
+        cardBordered
         actionRef={actionRef}
         options={false}
         rowSelection={{
@@ -501,7 +540,6 @@ const appList: React.FC = (props) => {
               ascOrDesc = val;
             }
           }
-          console.log(sortField, ascOrDesc);
           return handleQuery({ tableGrouped, sortField, ascOrDesc, ...params });
         }}
         headerTitle={
@@ -518,24 +556,8 @@ const appList: React.FC = (props) => {
         }
         toolBarRender={() => {
           return [
-            <AuthorizedEle key="0" judgeKey={functionKeys.App_Add}>
+            <AuthorizedEle key="export" judgeKey={functionKeys.App_Read}>
               <Button
-                key="button"
-                data-testid="app-create"
-                icon={<PlusOutlined />}
-                type="primary"
-                onClick={() => {
-                  setCreateModalVisible(true);
-                }}
-              >
-                {intl.formatMessage({
-                  id: 'pages.app.table.cols.action.add',
-                })}
-              </Button>
-            </AuthorizedEle>,
-            <AuthorizedEle key="1" judgeKey={functionKeys.App_Read}>
-              <Button
-                key="export"
                 icon={<DownloadOutlined />}
                 disabled={selectedRowsState.length === 0}
                 onClick={async () => {
@@ -546,24 +568,13 @@ const appList: React.FC = (props) => {
                   }
                 }}
               >
-                导出
-              </Button>
-            </AuthorizedEle>,
-            <AuthorizedEle key="2" judgeKey={functionKeys.App_Add}>
-              <Button
-                key="import"
-                icon={<UploadOutlined />}
-                onClick={() => {
-                  setImportModalVisible(true);
-                }}
-              >
-                {intl.formatMessage({ id: 'pages.app.import.button' })}
+                {intl.formatMessage({ id: 'pages.app.export.button' })}
               </Button>
             </AuthorizedEle>,
           ];
         }}
-        //dataSource={dataSource}
       />
+      </div>
       <ModalForm
         modalProps={{
           maskClosable: false,

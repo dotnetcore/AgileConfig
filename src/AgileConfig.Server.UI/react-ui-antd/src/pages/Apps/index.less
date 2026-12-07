@@ -1,0 +1,26 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.mono {
+  font-size: 12.5px;
+  font-family: var(--ant-font-family-code);
+
+  :global(.ant-typography) {
+    font-family: inherit;
+  }
+}
+
+.muted {
+  color: var(--ant-color-text-tertiary);
+
+  :global(.ant-typography) {
+    color: inherit;
+  }
+}
