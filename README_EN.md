@@ -245,7 +245,8 @@ Two equivalent ways:
 
 ### admin console
 The home page shows counts of apps, configurations, nodes and clients, the node topology and the current snapshot, plus **Recent publishes** and **Recently visited**. Recent publishes lists the latest publish records across apps and environments (app, environment, version, publish note, operator, time) from `GET /config/recentPublishes?top=10` (`top` is 1–50), limited to the apps the current user may read. Recently visited is kept in the browser.  
-The top-right menu switches the theme between light, dark and system. The choice is stored in the browser and defaults to the system setting.
+The top-right menu switches the theme between light, dark and system. The choice is stored in the browser and defaults to the system setting.  
+The Apps page shows apps as cards by default (name, app ID, public/private, app group, linked public apps, enable switch). The toggle at the top right switches to the list view, and the choice is stored in the browser. With **Group Aggregation** checked, cards are shown in one section per app group.
 
 ## use client
 install client lib from nuget：
