@@ -1,4 +1,11 @@
-import { DownloadOutlined, ExclamationCircleOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import {
+  AppstoreOutlined,
+  DownloadOutlined,
+  ExclamationCircleOutlined,
+  PlusOutlined,
+  UnorderedListOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import {
   ModalForm,
   ProFormDependency,
@@ -18,6 +25,7 @@ import {
   Input,
   message,
   Modal,
+  Segmented,
   Space,
   Switch,
   Tag,
@@ -26,6 +34,9 @@ import React, { Key, useState, useRef, useEffect } from 'react';
 import { getIntl, getLocale, Link, useIntl } from '@umijs/max';
 import UpdateForm from './comps/updateForm';
 import AppImport from './comps/AppImport';
+import AppCards from './comps/AppCards';
+import type { AppViewMode } from './viewMode';
+import { getStoredAppViewMode, storeAppViewMode } from './viewMode';
 import { AppListItem, AppListParams, AppListResult, UserAppAuth } from './data';
 import {
   addApp,
@@ -220,7 +231,7 @@ const handleExportApps = async (apps: AppListItem[]) => {
   }
 };
 
-const appList: React.FC = (props) => {
+const AppList: React.FC = (props) => {
   const actionRef = useRef<ActionType>();
   const addFormRef = useRef<FormInstance>();
 
@@ -238,6 +249,7 @@ const appList: React.FC = (props) => {
   const [newAppGroupName, setNewAppGroupName] = useState<string>('');
   const [appGroupsEnums, setAppGroupsEnums] = useState<{}>({});
   const [tableGrouped, setTableGrouped] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<AppViewMode>(getStoredAppViewMode);
   const currentUser = getUserInfo();
   const isAdmin = () => {
     const roles = getAuthority();
@@ -290,16 +302,60 @@ const appList: React.FC = (props) => {
     if (result.success) {
       const msg = (checked ? qiyong : jinyong) + success;
       message.success(msg);
+      // The record is the object shown by the table and the cards, children of grouped rows included.
+      entity.enabled = checked;
       if (dataSource) {
-        const app = dataSource?.data?.find((x) => x.id === entity.id);
-        if (app) {
-          app.enabled = checked;
-        }
         setDataSource({ ...dataSource });
       }
     } else {
       message.error((checked ? qiyong : jinyong) + failed);
     }
+  };
+  const openEdit = (record: AppListItem) => {
+    setUpdateModalVisible(true);
+    setCurrentRow(record);
+  };
+  const openAuth = (record: AppListItem) => {
+    setUserAuthModalVisible(true);
+    setCurrentRow(record);
+  };
+  const confirmDelete = (record: AppListItem) => {
+    const msg =
+      intl.formatMessage({
+        id: 'pages.app.delete_msg',
+      }) + `【${record.name}】?`;
+    confirm({
+      icon: <ExclamationCircleOutlined />,
+      content: msg,
+      async onOk() {
+        console.log('delete app ' + record.name);
+        const success = await handleDel(record);
+        if (success) {
+          actionRef.current?.reload();
+        }
+      },
+      onCancel() {
+        console.log('Cancel');
+      },
+    });
+  };
+  const clearSelection = () => {
+    setSelectedRowKeys([]);
+    setSelectedRows([]);
+  };
+  const handleCardSelect = (app: AppListItem, selected: boolean) => {
+    if (selected) {
+      setSelectedRowKeys([...selectedRowKeysState.filter((key) => key !== app.id), app.id]);
+      setSelectedRows([...selectedRowsState.filter((row) => row.id !== app.id), app]);
+    } else {
+      setSelectedRowKeys(selectedRowKeysState.filter((key) => key !== app.id));
+      setSelectedRows(selectedRowsState.filter((row) => row.id !== app.id));
+    }
+  };
+  const handleViewModeChange = (mode: AppViewMode) => {
+    setViewMode(mode);
+    storeAppViewMode(mode);
+    clearSelection();
   };
   const columns: ProColumns<AppListItem>[] = [
     {
@@ -426,8 +482,7 @@ const appList: React.FC = (props) => {
         <RequireFunction key="1" fn={functionKeys.App_Edit}>
           <a
             onClick={() => {
-              setUpdateModalVisible(true);
-              setCurrentRow(record);
+              openEdit(record);
             }}
           >
             {intl.formatMessage({
@@ -439,8 +494,7 @@ const appList: React.FC = (props) => {
           <a
             
             onClick={() => {
-              setUserAuthModalVisible(true);
-              setCurrentRow(record);
+              openAuth(record);
             }}
           >
             {intl.formatMessage({ id: 'pages.app.table.cols.action.auth' })}
@@ -451,24 +505,7 @@ const appList: React.FC = (props) => {
             type="link"
             danger
             onClick={() => {
-              const msg =
-                intl.formatMessage({
-                  id: 'pages.app.delete_msg',
-                }) + `【${record.name}】?`;
-              confirm({
-                icon: <ExclamationCircleOutlined />,
-                content: msg,
-                async onOk() {
-                  console.log('delete app ' + record.name);
-                  const success = await handleDel(record);
-                  if (success) {
-                    actionRef.current?.reload();
-                  }
-                },
-                onCancel() {
-                  console.log('Cancel');
-                },
-              });
+              confirmDelete(record);
             }}
           >
             {intl.formatMessage({
@@ -487,6 +524,24 @@ const appList: React.FC = (props) => {
         description={intl.formatMessage({ id: 'pages.app.description' })}
         actions={
           <>
+            <Segmented<AppViewMode>
+              data-testid="app-view-toggle"
+              aria-label={intl.formatMessage({ id: 'pages.app.view.label' })}
+              value={viewMode}
+              onChange={handleViewModeChange}
+              options={[
+                {
+                  value: 'card',
+                  icon: <AppstoreOutlined />,
+                  label: intl.formatMessage({ id: 'pages.app.view.card' }),
+                },
+                {
+                  value: 'list',
+                  icon: <UnorderedListOutlined />,
+                  label: intl.formatMessage({ id: 'pages.app.view.list' }),
+                },
+              ]}
+            />
             <AuthorizedEle judgeKey={functionKeys.App_Add}>
               <Button
                 icon={<UploadOutlined />}
@@ -530,6 +585,23 @@ const appList: React.FC = (props) => {
         }}
         rowKey={(row) => row.id}
         columns={columns}
+        tableViewRender={
+          viewMode === 'card'
+            ? (tableProps) => (
+                <AppCards
+                  tableProps={tableProps}
+                  grouped={tableGrouped}
+                  selectedKeys={selectedRowKeysState}
+                  onSelect={handleCardSelect}
+                  onEnabledChange={handleEnabledChange}
+                  onEdit={openEdit}
+                  onAuth={openAuth}
+                  onDelete={confirmDelete}
+                  canAuth={canAuth}
+                />
+              )
+            : undefined
+        }
         request={(params, sorter, filter) => {
           let sortField = 'createTime';
           let ascOrDesc = 'descend';
@@ -563,8 +635,7 @@ const appList: React.FC = (props) => {
                 onClick={async () => {
                   const success = await handleExportApps(selectedRowsState);
                   if (success) {
-                    setSelectedRowKeys([]);
-                    setSelectedRows([]);
+                    clearSelection();
                   }
                 }}
               >
@@ -775,4 +846,4 @@ const appList: React.FC = (props) => {
     </PageContainer>
   );
 };
-export default appList;
+export default AppList;

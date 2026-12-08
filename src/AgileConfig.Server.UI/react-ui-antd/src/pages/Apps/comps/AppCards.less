@@ -1,0 +1,198 @@
+// Card view of the app page. Colors come from antd CSS variables so both themes work.
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.placeholder {
+  min-height: 160px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+
+  @media (min-width: 1600px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+}
+
+.sectionTitle {
+  color: var(--ant-color-text);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.sectionCount {
+  padding: 0 8px;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+  line-height: 20px;
+  background: var(--ant-color-fill-tertiary);
+  border-radius: 999px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 16px 12px;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
+  transition: border-color 0.2s, box-shadow 0.2s;
+
+  &:hover {
+    border-color: var(--ant-color-primary-border-hover);
+    box-shadow: var(--ant-box-shadow-tertiary);
+  }
+}
+
+.selected {
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary);
+
+  &:hover {
+    border-color: var(--ant-color-primary);
+  }
+}
+
+.head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #fff;
+  font-weight: 600;
+  font-size: 16px;
+  border-radius: 10px;
+}
+
+.disabled .avatar {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name:global(.ant-typography) {
+  color: var(--ant-color-text);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.appId:global(.ant-typography) {
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+  font-family: var(--ant-font-family-code);
+}
+
+.check {
+  flex: none;
+  align-self: flex-start;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  min-height: 22px;
+}
+
+.group {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 8px;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  background: var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 999px;
+}
+
+.groupName {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.linked {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.linkedLabel {
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+}
+
+.linkedTag:global(.ant-tag) {
+  margin: 0;
+}
+
+.foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ant-color-split);
+}
+
+.enabled {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+}
