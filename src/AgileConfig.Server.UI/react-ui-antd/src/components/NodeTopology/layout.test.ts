@@ -107,8 +107,40 @@ describe('layoutTopology on a wider canvas', () => {
     expect(layout.width).toBe(TOPOLOGY_MAX_WIDTH);
     const box = layout.services[0];
     expect(box.x + box.width).toBe(TOPOLOGY_MAX_WIDTH - 16);
-    expect(layout.management.x).toBeGreaterThan(layout.db.x + layout.db.width);
+    expect(layout.management.x).toBeGreaterThan(16 + 150);
     expect(layout.management.x + layout.management.width).toBeLessThan(box.x);
+  });
+});
+
+describe('layoutTopology without a database box (sqlite)', () => {
+  it('drops the database box and link and moves the management node to the left edge', () => {
+    const layout = layoutTopology(3, TOPOLOGY_WIDTH, { database: false });
+    const withDb = layoutTopology(3);
+    expect(layout.db).toBeUndefined();
+    expect(layout.dbLink).toBeUndefined();
+    expect(layout.width).toBe(TOPOLOGY_WIDTH);
+    expect(layout.height).toBe(withDb.height);
+    expect(layout.management).toEqual({ ...withDb.management, x: 16 });
+    expect(layout.services).toEqual(withDb.services);
+    expect(layout.serviceLinks).toEqual([
+      'M236 150 C 387.6 150, 394.4 50, 546 50',
+      'M236 150 L546 150',
+      'M236 150 C 387.6 150, 394.4 250, 546 250',
+    ]);
+  });
+
+  it('keeps the width rules: minimum width below it, 1:1 in between, capped above', () => {
+    expect(layoutTopology(2, 500, { database: false }).width).toBe(TOPOLOGY_WIDTH);
+    const wide = layoutTopology(2, 1100, { database: false });
+    expect(wide.width).toBe(1100);
+    expect(wide.management.x).toBe(16);
+    expect(wide.services[0].x).toBe(1100 - 16 - 218);
+
+    const capped = layoutTopology(6, 3000, { database: false });
+    expect(capped.width).toBe(TOPOLOGY_MAX_WIDTH);
+    expect(capped.compact).toBe(true);
+    expect(capped.services[0].x + capped.services[0].width).toBe(TOPOLOGY_MAX_WIDTH - 16);
+    expect(capped.serviceLinks.every((link) => link.startsWith('M236 '))).toBe(true);
   });
 });
 

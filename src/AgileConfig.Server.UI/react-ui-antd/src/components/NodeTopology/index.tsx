@@ -13,6 +13,8 @@ export type NodeTopologyProps = {
   /** Database state of the management node, from /health/status. */
   dbTone: DbChipTone;
   dbLabel: string;
+  /** Provider of a database embedded in the management node (sqlite): tagged on that node instead of a database box. */
+  embeddedDb?: string;
 };
 
 const dotClass: Record<NodeSyncState, string> = {
@@ -59,17 +61,20 @@ function useContainerWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-/** SVG topology: database → management node → service nodes, colored by snapshot sync state. */
-const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) => {
+/** SVG topology: database (or an embedded sqlite tag) → management node → service nodes, colored by snapshot sync state. */
+const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel, embeddedDb }) => {
   const { formatMessage } = useIntl();
   const [wrapRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const management = getManagementNode(nodes);
   const items = getServingNodes(nodes);
   // Drawn 1:1 up to the maximum canvas width (then centered); narrower containers scale it down.
-  const layout = layoutTopology(items.length, containerWidth);
+  const layout = layoutTopology(items.length, containerWidth, { database: !embeddedDb });
   const { db, management: mgmt, centerY } = layout;
   const badgeLabel = formatMessage({ id: 'component.nodeTopology.management' });
   const badgeWidth = pillWidth(badgeLabel);
+  const embeddedX = mgmt.x + 16 + badgeWidth + 8;
+  // Room for the status dot in front of the provider name.
+  const embeddedWidth = embeddedDb ? pillWidth(embeddedDb) + 10 : 0;
   const managementVersion = management?.snapshotVersion;
   const stateLabel = (state: NodeSyncState) => formatMessage({ id: `component.nodeSync.${state}` });
 
@@ -83,8 +88,8 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) =
           aria-label={formatMessage({ id: 'pages.home.topology.title' })}
           data-testid="node-topology"
         >
-          <path className={`${styles.link} ${styles[`db-${dbTone}`]}`} d={layout.dbLink} />
-          {dbTone === 'ok' && (
+          {layout.dbLink && <path className={`${styles.link} ${styles[`db-${dbTone}`]}`} d={layout.dbLink} />}
+          {layout.dbLink && dbTone === 'ok' && (
             <path className={`${styles.flow} ${styles.flowPrimary}`} d={layout.dbLink} data-testid="topology-flow" />
           )}
           {items.length === 0 ? (
@@ -117,17 +122,19 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) =
             </text>
           )}
 
-          <g data-testid="topology-db">
-            <rect className={styles.box} x={db.x} y={db.y} width={db.width} height={db.height} rx={10} />
-            <DbIcon x={db.x + 14} y={db.y + 12} />
-            <text className={styles.title} x={db.x + 42} y={db.y + 27}>
-              {formatMessage({ id: 'component.nodeTopology.database' })}
-            </text>
-            <circle className={dbDotClass[dbTone]} cx={db.x + 18} cy={db.y + 47} r={4} />
-            <text className={styles.sub} x={db.x + 28} y={db.y + 51}>
-              {dbLabel}
-            </text>
-          </g>
+          {db && (
+            <g data-testid="topology-db">
+              <rect className={styles.box} x={db.x} y={db.y} width={db.width} height={db.height} rx={10} />
+              <DbIcon x={db.x + 14} y={db.y + 12} />
+              <text className={styles.title} x={db.x + 42} y={db.y + 27}>
+                {formatMessage({ id: 'component.nodeTopology.database' })}
+              </text>
+              <circle className={dbDotClass[dbTone]} cx={db.x + 18} cy={db.y + 47} r={4} />
+              <text className={styles.sub} x={db.x + 28} y={db.y + 51}>
+                {dbLabel}
+              </text>
+            </g>
+          )}
 
           <g data-testid="topology-management">
             {management && <title>{management.id}</title>}
@@ -143,6 +150,16 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({ nodes, dbTone, dbLabel }) =
             <text className={styles.badgeText} x={mgmt.x + 16 + badgeWidth / 2} y={mgmt.y + 28} textAnchor="middle">
               {badgeLabel}
             </text>
+            {embeddedDb && (
+              <g data-testid="topology-embedded-db">
+                <title>{`${formatMessage({ id: 'component.nodeTopology.database' })}: ${embeddedDb} · ${dbLabel}`}</title>
+                <rect className={styles.embeddedPill} x={embeddedX} y={mgmt.y + 14} width={embeddedWidth} height={20} rx={6} />
+                <circle className={dbDotClass[dbTone]} cx={embeddedX + 10} cy={mgmt.y + 24} r={3} />
+                <text className={styles.embeddedText} x={embeddedX + 18} y={mgmt.y + 28}>
+                  {embeddedDb}
+                </text>
+              </g>
+            )}
             <text className={styles.title} x={mgmt.x + 16} y={mgmt.y + 56}>
               {management ? truncate(management.id, 22) : '-'}
             </text>

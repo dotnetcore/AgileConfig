@@ -1,4 +1,4 @@
-/** Geometry of the node topology SVG: database → management node → service nodes. */
+/** Geometry of the node topology SVG: database → management node → service nodes (no database box for sqlite). */
 
 export type Box = { x: number; y: number; width: number; height: number };
 
@@ -9,9 +9,10 @@ export type TopologyLayout = {
   centerY: number;
   /** True when service boxes use the single-line compact form. */
   compact: boolean;
-  db: Box;
+  /** Absent when the database is embedded in the management node (sqlite). */
+  db?: Box;
   management: Box;
-  dbLink: string;
+  dbLink?: string;
   /** One box per serving node (the management node first, then the service nodes), or one placeholder without any. */
   services: Box[];
   serviceLinks: string[];
@@ -37,6 +38,11 @@ const REGULAR = { height: 64, gap: 36 };
 const COMPACT = { height: 44, gap: 12 };
 const PADDING = 18;
 
+export type TopologyOptions = {
+  /** False when the database is embedded in the management node (sqlite): no database box or link. */
+  database?: boolean;
+};
+
 const fmt = (value: number) => String(Math.round(value * 10) / 10);
 
 /** Canvas width for a container `available` pixels wide: 1:1 between the minimum and maximum width. */
@@ -59,13 +65,18 @@ export function serviceLinkPath(centerY: number, serviceY: number, from: number,
  * database and management boxes. Without any one placeholder box is laid out in their place.
  *
  * Boxes keep a fixed size so the drawing can be shown 1:1 next to the page text; a wider `width` (clamped by
- * `topologyWidth`) only lengthens the links.
+ * `topologyWidth`) only lengthens the links. Without a database box the management node takes its place at the
+ * left edge and the service links span the rest of the width.
  */
-export function layoutTopology(serviceCount: number, width: number = TOPOLOGY_WIDTH): TopologyLayout {
+export function layoutTopology(
+  serviceCount: number,
+  width: number = TOPOLOGY_WIDTH,
+  { database = true }: TopologyOptions = {},
+): TopologyLayout {
   const canvasWidth = topologyWidth(width);
   const extra = canvasWidth - TOPOLOGY_WIDTH;
   const dbGap = DB_GAP + (extra * DB_GAP) / (DB_GAP + SERVICE_GAP);
-  const managementX = DB.x + DB.width + dbGap;
+  const managementX = database ? DB.x + DB.width + dbGap : DB.x;
   const managementRight = managementX + MANAGEMENT.width;
   const serviceX = canvasWidth - DB.x - SERVICE.width;
   const count = Math.max(1, Math.floor(serviceCount));
@@ -88,14 +99,16 @@ export function layoutTopology(serviceCount: number, width: number = TOPOLOGY_WI
     height,
     centerY,
     compact,
-    db: { x: DB.x, y: centerY - DB.height / 2, width: DB.width, height: DB.height },
+    ...(database && {
+      db: { x: DB.x, y: centerY - DB.height / 2, width: DB.width, height: DB.height },
+      dbLink: `M${DB.x + DB.width} ${fmt(centerY)} L${fmt(managementX)} ${fmt(centerY)}`,
+    }),
     management: {
       x: managementX,
       y: centerY - MANAGEMENT.height / 2,
       width: MANAGEMENT.width,
       height: MANAGEMENT.height,
     },
-    dbLink: `M${DB.x + DB.width} ${fmt(centerY)} L${fmt(managementX)} ${fmt(centerY)}`,
     services,
     serviceLinks: services.map((box) => serviceLinkPath(centerY, box.y + box.height / 2, managementRight, serviceX)),
   };

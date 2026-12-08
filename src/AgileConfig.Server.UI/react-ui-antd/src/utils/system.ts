@@ -1,7 +1,16 @@
-export function setSysInfo(appver:string, envList:string[]) {
+export function setSysInfo(appver:string, envList:string[], dbProvider?: string) {
     localStorage.setItem('appver', appver);
     const json = JSON.stringify(envList);
     localStorage.setItem('envList', json);
+    if (dbProvider) {
+      localStorage.setItem('dbProvider', dbProvider);
+    } else {
+      localStorage.removeItem('dbProvider');
+    }
+  }
+  /** Lowercase `db:provider` of the management node (e.g. `sqlite`), or '' when unknown. */
+  export function getDbProvider(): string {
+    return (localStorage.getItem('dbProvider') || '').toLowerCase();
   }
   export function getAppVer():string {
     let ver = localStorage.getItem('appver');
