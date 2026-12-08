@@ -17,35 +17,57 @@ export type TopologyLayout = {
   serviceLinks: string[];
 };
 
+/** Narrowest canvas; a narrower container scales the whole drawing down. */
 export const TOPOLOGY_WIDTH = 780;
+/** Widest canvas; a wider container centers it so the links don't stretch across a wide screen. */
+export const TOPOLOGY_MAX_WIDTH = 1200;
 export const TOPOLOGY_MIN_HEIGHT = 300;
 /** Above this many serving nodes (management node included) the boxes switch to the compact form. */
 export const TOPOLOGY_COMPACT_AFTER = 4;
 
 const DB = { x: 16, width: 150, height: 64 };
-const MANAGEMENT = { x: 236, width: 220, height: 72 };
-const SERVICE = { x: 546, width: 218 };
+const MANAGEMENT = { width: 220, height: 72 };
+const SERVICE = { width: 218 };
+/** Link lengths at the narrowest canvas; extra width is shared between them in this ratio. */
+const DB_GAP = 70;
+const SERVICE_GAP = 90;
+/** Horizontal reach of a curved service link's control points at SERVICE_GAP; it scales with the gap. */
+const BEND = 44;
 const REGULAR = { height: 64, gap: 36 };
 const COMPACT = { height: 44, gap: 12 };
 const PADDING = 18;
 
 const fmt = (value: number) => String(Math.round(value * 10) / 10);
 
-/** Path from the management node's right edge to a service box centered at `serviceY`. */
-export function serviceLinkPath(centerY: number, serviceY: number): string {
-  const from = MANAGEMENT.x + MANAGEMENT.width;
-  const to = SERVICE.x;
+/** Canvas width for a container `available` pixels wide: 1:1 between the minimum and maximum width. */
+export function topologyWidth(available?: number): number {
+  if (!available || !Number.isFinite(available)) return TOPOLOGY_WIDTH;
+  return Math.min(TOPOLOGY_MAX_WIDTH, Math.max(TOPOLOGY_WIDTH, Math.floor(available)));
+}
+
+/** Path from the management node's right edge `from` to a service box at `to` centered at `serviceY`. */
+export function serviceLinkPath(centerY: number, serviceY: number, from: number, to: number): string {
   if (Math.abs(serviceY - centerY) < 0.5) {
-    return `M${from} ${fmt(centerY)} L${to} ${fmt(serviceY)}`;
+    return `M${fmt(from)} ${fmt(centerY)} L${fmt(to)} ${fmt(serviceY)}`;
   }
-  return `M${from} ${fmt(centerY)} C ${from + 44} ${fmt(centerY)}, ${to - 44} ${fmt(serviceY)}, ${to} ${fmt(serviceY)}`;
+  const bend = (BEND * (to - from)) / SERVICE_GAP;
+  return `M${fmt(from)} ${fmt(centerY)} C ${fmt(from + bend)} ${fmt(centerY)}, ${fmt(to - bend)} ${fmt(serviceY)}, ${fmt(to)} ${fmt(serviceY)}`;
 }
 
 /**
  * Lays out `serviceCount` serving nodes (the management node counts as one) in one column, centered against the
  * database and management boxes. Without any one placeholder box is laid out in their place.
+ *
+ * Boxes keep a fixed size so the drawing can be shown 1:1 next to the page text; a wider `width` (clamped by
+ * `topologyWidth`) only lengthens the links.
  */
-export function layoutTopology(serviceCount: number): TopologyLayout {
+export function layoutTopology(serviceCount: number, width: number = TOPOLOGY_WIDTH): TopologyLayout {
+  const canvasWidth = topologyWidth(width);
+  const extra = canvasWidth - TOPOLOGY_WIDTH;
+  const dbGap = DB_GAP + (extra * DB_GAP) / (DB_GAP + SERVICE_GAP);
+  const managementX = DB.x + DB.width + dbGap;
+  const managementRight = managementX + MANAGEMENT.width;
+  const serviceX = canvasWidth - DB.x - SERVICE.width;
   const count = Math.max(1, Math.floor(serviceCount));
   const compact = serviceCount > TOPOLOGY_COMPACT_AFTER;
   const { height: boxHeight, gap } = compact ? COMPACT : REGULAR;
@@ -55,27 +77,27 @@ export function layoutTopology(serviceCount: number): TopologyLayout {
   const top = (height - columnHeight) / 2;
 
   const services = Array.from({ length: count }, (_, index) => ({
-    x: SERVICE.x,
+    x: serviceX,
     y: top + index * (boxHeight + gap),
     width: SERVICE.width,
     height: boxHeight,
   }));
 
   return {
-    width: TOPOLOGY_WIDTH,
+    width: canvasWidth,
     height,
     centerY,
     compact,
     db: { x: DB.x, y: centerY - DB.height / 2, width: DB.width, height: DB.height },
     management: {
-      x: MANAGEMENT.x,
+      x: managementX,
       y: centerY - MANAGEMENT.height / 2,
       width: MANAGEMENT.width,
       height: MANAGEMENT.height,
     },
-    dbLink: `M${DB.x + DB.width} ${fmt(centerY)} L${MANAGEMENT.x} ${fmt(centerY)}`,
+    dbLink: `M${DB.x + DB.width} ${fmt(centerY)} L${fmt(managementX)} ${fmt(centerY)}`,
     services,
-    serviceLinks: services.map((box) => serviceLinkPath(centerY, box.y + box.height / 2)),
+    serviceLinks: services.map((box) => serviceLinkPath(centerY, box.y + box.height / 2, managementRight, serviceX)),
   };
 }
 

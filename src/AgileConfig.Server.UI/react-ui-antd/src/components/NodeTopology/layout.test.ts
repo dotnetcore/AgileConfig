@@ -1,4 +1,12 @@
-import { layoutTopology, pillWidth, TOPOLOGY_MIN_HEIGHT, truncate } from './layout';
+import {
+  layoutTopology,
+  pillWidth,
+  TOPOLOGY_MAX_WIDTH,
+  TOPOLOGY_MIN_HEIGHT,
+  TOPOLOGY_WIDTH,
+  topologyWidth,
+  truncate,
+} from './layout';
 
 describe('pillWidth', () => {
   it('gives wide glyphs more room than latin text of the same length', () => {
@@ -62,6 +70,45 @@ describe('layoutTopology', () => {
     expect(twelve.compact).toBe(true);
     expect(twelve.services[0].height).toBe(44);
     expect(twelve.height).toBe(12 * 44 + 11 * 12 + 36);
+  });
+});
+
+describe('topologyWidth', () => {
+  it('follows the container between the minimum and maximum width', () => {
+    expect(topologyWidth(undefined)).toBe(TOPOLOGY_WIDTH);
+    expect(topologyWidth(0)).toBe(TOPOLOGY_WIDTH);
+    expect(topologyWidth(500)).toBe(TOPOLOGY_WIDTH);
+    expect(topologyWidth(1000.7)).toBe(1000);
+    expect(topologyWidth(2400)).toBe(TOPOLOGY_MAX_WIDTH);
+  });
+});
+
+describe('layoutTopology on a wider canvas', () => {
+  it('keeps box sizes and lengthens the links', () => {
+    const narrow = layoutTopology(3);
+    const wide = layoutTopology(3, 1100);
+    expect(wide.width).toBe(1100);
+    expect(wide.height).toBe(narrow.height);
+    expect(wide.db).toEqual(narrow.db);
+    expect(wide.management).toEqual({ ...narrow.management, x: 376 });
+    expect(wide.services.map(({ x, width, height }) => ({ x, width, height }))).toEqual(
+      narrow.services.map(({ width, height }) => ({ x: 866, width, height })),
+    );
+    expect(wide.dbLink).toBe('M166 150 L376 150');
+    expect(wide.serviceLinks).toEqual([
+      'M596 150 C 728 150, 734 50, 866 50',
+      'M596 150 L866 150',
+      'M596 150 C 728 150, 734 250, 866 250',
+    ]);
+  });
+
+  it('caps the canvas at the maximum width with the service column on its right edge', () => {
+    const layout = layoutTopology(2, 3000);
+    expect(layout.width).toBe(TOPOLOGY_MAX_WIDTH);
+    const box = layout.services[0];
+    expect(box.x + box.width).toBe(TOPOLOGY_MAX_WIDTH - 16);
+    expect(layout.management.x).toBeGreaterThan(layout.db.x + layout.db.width);
+    expect(layout.management.x + layout.management.width).toBeLessThan(box.x);
   });
 });
 
