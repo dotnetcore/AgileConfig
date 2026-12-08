@@ -56,6 +56,7 @@ const UserModel: UserModelType = {
         passwordInited: sysInfo.passwordInited,
         appVer: sysInfo.appVer,
         envList: sysInfo.envList,
+        dbProvider: sysInfo.dbProvider,
         currentAuthority: currentInfo.currentUser?.currentAuthority,
         currentFunctions: currentInfo.currentUser?.currentFunctions,
         currentCategories: currentInfo.currentUser?.currentCategories,
@@ -73,7 +74,7 @@ const UserModel: UserModelType = {
       setFunctions(action.payload.currentFunctions);
       setCategories(action.payload.currentCategories || []);
       setUserInfo({name:action.payload.name, userid: action.payload.userid});
-      setSysInfo(action.payload.appVer, action.payload.envList);
+      setSysInfo(action.payload.appVer, action.payload.envList, action.payload.dbProvider);
       return {
         ...state,
         currentUser: action.payload || {},

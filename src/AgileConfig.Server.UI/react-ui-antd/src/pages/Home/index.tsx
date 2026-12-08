@@ -5,7 +5,7 @@ import NodeTopology from '@/components/NodeTopology';
 import type { NodeItem } from '@/pages/Nodes/data';
 import { getUserInfo } from '@/utils/authority';
 import { summarizeNodes } from '@/utils/nodeSync';
-import { getEnvList } from '@/utils/system';
+import { getDbProvider, getEnvList } from '@/utils/system';
 import {
   AppstoreOutlined,
   CloudOutlined,
@@ -69,7 +69,8 @@ const Home: React.FC = () => {
   const summary = useMemo(() => summarizeNodes(nodes), [nodes]);
   const chip = getDbChipState(loaded, status);
   const dbTone = chip?.tone ?? 'unknown';
-  const dbLabel = formatMessage({ id: chip?.labelId ?? 'component.dbStatus.unknown' });
+  const dbLabel = formatMessage({ id: `component.nodeTopology.db.${dbTone}` });
+  const embeddedDb = getDbProvider() === 'sqlite' ? 'sqlite' : undefined;
   const clientCount = nodes.reduce((count, node) => count + (node.clientCount ?? 0), 0);
   const offline = summary.total - summary.online;
   const envCount = getEnvList()?.length ?? 0;
@@ -164,7 +165,7 @@ const Home: React.FC = () => {
               </div>
             </header>
             <div className={`${styles.cardBody} ${styles.topologyBody}`}>
-              <NodeTopology nodes={nodes} dbTone={dbTone} dbLabel={dbLabel} />
+              <NodeTopology nodes={nodes} dbTone={dbTone} dbLabel={dbLabel} embeddedDb={embeddedDb} />
             </div>
           </section>
           <SnapshotCard

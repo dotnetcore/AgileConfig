@@ -2,6 +2,11 @@
   min-width: 0;
 }
 
+/* Max width set inline to the canvas width, so the drawing is never scaled up. */
+.canvas {
+  margin: 0 auto;
+}
+
 .topology {
   display: block;
   width: 100%;
@@ -47,6 +52,18 @@
 .badgeText {
   font: 600 11px var(--ant-font-family);
   fill: #fff;
+}
+
+/* Embedded database (sqlite) tag on the management node. */
+.embeddedPill {
+  fill: var(--ant-color-bg-container);
+  stroke: var(--ant-color-primary-border);
+  stroke-width: 1;
+}
+
+.embeddedText {
+  font: 600 11px var(--ant-font-family-code);
+  fill: var(--ant-color-text-secondary);
 }
 
 .icon {

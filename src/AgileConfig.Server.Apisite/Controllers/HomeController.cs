@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using AgileConfig.Server.Apisite.Utilites;
+using AgileConfig.Server.Data.Abstraction.DbProvider;
 using AgileConfig.Server.IService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,6 +13,7 @@ namespace AgileConfig.Server.Apisite.Controllers;
 [Authorize]
 public class HomeController : Controller
 {
+    private readonly IDbConfigInfoFactory _dbConfigInfoFactory;
     private readonly IPermissionService _permissionService;
     private readonly ISettingService _settingService;
     private readonly ISystemInitializationService _systemInitializationService;
@@ -21,13 +23,15 @@ public class HomeController : Controller
         ISettingService settingService,
         IUserService userService,
         IPermissionService permissionService,
-        ISystemInitializationService systemInitializationService
+        ISystemInitializationService systemInitializationService,
+        IDbConfigInfoFactory dbConfigInfoFactory
     )
     {
         _settingService = settingService;
         _userService = userService;
         _permissionService = permissionService;
         _systemInitializationService = systemInitializationService;
+        _dbConfigInfoFactory = dbConfigInfoFactory;
     }
 
     [AllowAnonymous]
@@ -87,6 +91,7 @@ public class HomeController : Controller
             appVer,
             passwordInited = _systemInitializationService.HasSa(),
             envList,
+            dbProvider = _dbConfigInfoFactory.GetConfigInfo()?.Provider?.ToLowerInvariant(),
             ssoEnabled = Appsettings.SsoEnabled,
             ssoButtonText = Appsettings.SsoButtonText
         });
