@@ -74,7 +74,7 @@ API:
 | Adding and removing nodes by hand: console, `POST`/`DELETE /api/node`, `POST`/`DELETE /api/v2/nodes`, the node add/delete permissions, the `agc_server_node` table | A read-only node list of the management node and the service nodes connected to it |
 | The `/RemoteOP/*` endpoints and the HTTP calls between nodes | The authenticated node channel `/nodesync/ws` |
 | Reading configuration from the database for clients, with short-lived caches | The configuration snapshot (see below) |
-| The service registry on every node | The service registry on the management node only; service nodes answer `501` |
+| The service registry on every node | The service registry on the management node; service nodes forward registration, heartbeats and service-list reads to it |
 
 Configuration clients and their protocol are unchanged, including old clients.
 
@@ -84,7 +84,7 @@ Configuration clients and their protocol are unchanged, including old clients.
 A .net client to read configurations from server node .
 
 ### node
-Node is just a .net core app . Client connect to the node in real time over websocket . A node without `node:upstream` is the management node: it uses the database and hosts the admin console, the management API and the service registry. A node with `node:upstream` is a service node: it needs no database and only serves configuration clients from a snapshot synced from the management node. See [Management node and service nodes](#management-node-and-service-nodes).
+Node is just a .net core app . Client connect to the node in real time over websocket . A node without `node:upstream` is the management node: it uses the database and hosts the admin console, the management API and the service registry. A node with `node:upstream` is a service node: it needs no database, serves configuration clients from a snapshot synced from the management node and forwards service registry requests to the management node. See [Management node and service nodes](#management-node-and-service-nodes).
 ### database
 AgileConfig support most popular databases.    
 
@@ -111,7 +111,8 @@ A node keeps the published configuration, the enabled applications and their sec
 #### Management node and service nodes
 
 - **Management node**: a node without `node:upstream`. It uses the database and hosts the admin console, the management API and the service registry, and it also serves configuration clients. The admin console is always enabled: the `adminConsole` setting is removed, and so are the `cluster` setting and the self-registration of nodes at startup.
-- **Service node**: a node with `node:upstream`. It needs no database settings. It syncs the configuration snapshot from the management node and only serves configuration clients: the WebSocket connection `/ws`, `GET /api/config/app/{appId}`, `GET /api/v2/applications/{appId}/environments/{env}/published-configurations`, `/health/live`, `/health/ready` and `/health/status`. The admin console and the other management endpoints return `404`. Service registry endpoints (`/api/registercenter/*`, `/api/v2/service-instances*`) return `501`, and service registry messages over WebSocket get an error response while the connection stays open. Register services with the management node.
+- **Service node**: a node with `node:upstream`. It needs no database settings. It syncs the configuration snapshot from the management node and serves configuration clients: the WebSocket connection `/ws`, `GET /api/config/app/{appId}`, `GET /api/v2/applications/{appId}/environments/{env}/published-configurations`, `/health/live`, `/health/ready` and `/health/status`; it also forwards service registry requests (see below). The admin console and the other management endpoints return `404`.
+- **Service registry on a service node**: the registry runs on the management node. A service node forwards `POST /api/registercenter`, `DELETE /api/registercenter/{id}`, `POST /api/registercenter/heartbeat`, `GET /api/registercenter/services`, `.../services/online`, `.../services/offline`, `POST /api/v2/service-instances` and `PUT /api/v2/service-instances/{id}/heartbeat` to the management node, and forwards the heartbeats that clients send over the WebSocket connection. When the registry changes, the clients connected to service nodes are told to reload their service list as well. While the management node cannot be reached, these requests get `503` with `Retry-After` and WebSocket heartbeats get an error response; the connection stays open and configuration keeps being served. The administrator endpoints `GET /api/v2/service-instances*` and `DELETE /api/v2/service-instances/{id}`, and other service registry messages over WebSocket, are not forwarded: they get `501` or an error response. With `node:registryForward` set to `false`, all service registry requests get `501`.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -121,6 +122,7 @@ A node keeps the published configuration, the enabled applications and their sec
 | `node:snapshotDir` | `data/snapshot` | Snapshot directory, relative to the working directory (`/app/data/snapshot` in the Docker image). Also holds the generated `node-id` file |
 | `node:syncIntervalSeconds` | `30` | Snapshot check interval in seconds: against the database on the management node, against the management node on a service node. Must be positive |
 | `node:snapshotMaxStaleSeconds` | `0` | Service node only. When the snapshot was not confirmed with the management node for longer than this, client reads and `GET /health/ready` return `503`. `0` means no limit |
+| `node:registryForward` | `true` | Service node only. Forward service registry requests to the management node. `false`: service registry requests get `501` |
 
 How a service node syncs:
 
@@ -139,7 +141,7 @@ How a service node syncs:
 | Unavailable | Configuration clients | Admin console and management API | Service registry |
 | --- | --- | --- | --- |
 | Database | Every node keeps serving its snapshot, also after a restart as long as the snapshot directory is kept | `503`; nothing can be published; the console shows a read-only banner | `503` |
-| Management node | Service nodes keep serving their last snapshot, also after their own restart as long as the snapshot directory is kept. With `node:snapshotMaxStaleSeconds` set they stop (`503`) once that time has passed | Unavailable | Unavailable |
+| Management node | Service nodes keep serving their last snapshot, also after their own restart as long as the snapshot directory is kept. With `node:snapshotMaxStaleSeconds` set they stop (`503`) once that time has passed | Unavailable | Unavailable; service nodes answer forwarded requests with `503` |
 | A service node | Clients reconnect to another node from their node list | Not affected | Not affected |
 
 The management node and its database remain the single point for writes, not for reads. Changes published while a service node cannot reach the management node, including changed application secrets and disabled applications, take effect on that node only after it syncs again; `node:snapshotMaxStaleSeconds` limits how long it may serve an older snapshot.
@@ -192,7 +194,7 @@ sudo docker run \
 
 After the docker instance has successfully started you can visit http://localhost:5000 . The snapshot volume lets the node serve clients after a restart even while the database is unavailable; it contains configuration in plain text, so protect it like the database.
 
-To scale out or keep serving while the management node is down, add service nodes. A service node needs no database settings, only the address of the management node and the sync token. Set the same `node__token` on the management node as well, and register services with the management node:
+To scale out or keep serving while the management node is down, add service nodes. A service node needs no database settings, only the address of the management node and the sync token. Set the same `node__token` on the management node as well; service nodes forward service registration to the management node:
 ``` shell
 sudo docker run \
 --name agile_config_node1 \

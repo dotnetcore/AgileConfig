@@ -80,7 +80,6 @@ public class Startup
         services.AddSingleton<INodeSnapshotStore>(new NodeSnapshotStore());
         var websockets = new WebsocketCollection();
         services.AddSingleton<IWebsocketCollection>(websockets);
-        services.AddSingleton<IClientBroadcaster>(websockets);
         services.AddSingleton(sp => new NodeSnapshotFileStore(Path.GetFullPath(
             Configuration["node:snapshotDir"] is { Length: > 0 } directory ? directory : "data/snapshot",
             sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath)));
@@ -90,7 +89,7 @@ public class Startup
         if (nodeOptions.IsServiceNode)
             ConfigureServiceNodeServices(services, nodeOptions);
         else
-            ConfigureManagementNodeServices(services);
+            ConfigureManagementNodeServices(services, websockets);
 
         services.AddMeterService();
 
@@ -103,7 +102,7 @@ public class Startup
         services.AddLocalization(options => options.ResourcesPath = "Resources");
     }
 
-    private void ConfigureManagementNodeServices(IServiceCollection services)
+    private void ConfigureManagementNodeServices(IServiceCollection services, WebsocketCollection websockets)
     {
         services.AddRestClient();
 
@@ -131,7 +130,11 @@ public class Startup
             .AddJwtBearer();
 
         services.AddSingleton<InitializationState>();
-        services.AddSingleton(new NodeSyncHub(_loggerFactory.CreateLogger<NodeSyncHub>()));
+        var hub = new NodeSyncHub(_loggerFactory.CreateLogger<NodeSyncHub>());
+        services.AddSingleton(hub);
+        // Registry changes reload the service list of the clients of service nodes too.
+        services.AddSingleton<IClientBroadcaster>(new NodeClientBroadcaster(websockets, hub,
+            _loggerFactory.CreateLogger<NodeClientBroadcaster>()));
         services.AddSingleton<NodeSnapshotRefresher>();
         services.AddSingleton<INodeSnapshotRefresher>(sp => sp.GetRequiredService<NodeSnapshotRefresher>());
         services.AddSingleton<INodeDirectory, NodeDirectory>();
@@ -159,6 +162,7 @@ public class Startup
             new HttpNodeSyncTransport(sp.GetRequiredService<IHttpClientFactory>(), IsTrustSSL(Configuration)));
         services.AddSingleton<NodeSyncClient>();
         services.AddHostedService(sp => sp.GetRequiredService<NodeSyncClient>());
+        if (nodeOptions.RegistryForward) services.AddSingleton<RegistryForwarder>();
     }
 
     // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.

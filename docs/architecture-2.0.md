@@ -40,7 +40,7 @@
 | 存储 | 内存 + 磁盘（gzip、带文件头和校验），保留当前版和上一版。 |
 | 加密 | 第一版不加密，文件头已预留 `encryption` 字段。快照目录包含明文配置，文件权限由运维负责。 |
 | 管理节点也读快照 | 管理节点和服务节点走同一套读取逻辑，进程内直接交接快照，不连接自己。 |
-| 注册中心 | 只在管理节点可用（要写数据库）。服务节点上返回 501。 |
+| 注册中心 | 只在管理节点运行（要写数据库）。服务节点把注册、注销、心跳和服务列表查询转发给管理节点（`node:registryForward`，默认开），管理节点把注册中心变化推送给服务节点上的客户端。 |
 | 老客户端 | 继续支持 1.7.6 及以下（快照加载时计算旧的 MD5 版本号）。 |
 
 不做的事：数据库不可用时仍能发布；多个管理节点 / 管理节点高可用；服务节点之间互相同步；用户密码和应用密钥改存哈希。
@@ -51,7 +51,7 @@
 flowchart LR
     DB[(数据库)]
     M["管理节点<br/>无 node:upstream<br/>管理端 / 管理 API / 注册中心<br/>构建快照 + 客户端读取"]
-    S1["服务节点 A<br/>node:upstream + node:token<br/>只提供客户端读取"]
+    S1["服务节点 A<br/>node:upstream + node:token<br/>客户端读取 + 注册中心转发"]
     S2["服务节点 B"]
     C1([客户端]) --> M
     C2([客户端]) --> S1
@@ -66,7 +66,7 @@ flowchart LR
 | 判定 | 没有 `node:upstream` | 有 `node:upstream`（必须同时有 `node:token`） |
 | 数据库 | 需要 | 不需要 |
 | 快照来源 | `NodeSnapshotService` 从数据库构建 | `NodeSyncClient` 从管理节点下载 |
-| 对外 | 管理端 UI、管理 API、注册中心、客户端读取、`/nodesync/*` | 只有客户端读取（`ClientConfigController`、`PublishedConfigurationsController`、`/ws`） |
+| 对外 | 管理端 UI、管理 API、注册中心、客户端读取、`/nodesync/*` | 客户端读取（`ClientConfigController`、`PublishedConfigurationsController`、`/ws`），以及转发到管理节点的注册中心请求 |
 
 单节点部署就是一个管理节点；需要扩容或读容灾时再加服务节点。
 
@@ -80,6 +80,7 @@ flowchart LR
 | `node:snapshotDir` | 两者 | `data/snapshot` | 相对 ContentRootPath。包含明文配置。 |
 | `node:syncIntervalSeconds` | 两者 | 30 | 管理节点核对数据库 / 服务节点核对管理节点的间隔，必须 > 0。 |
 | `node:snapshotMaxStaleSeconds` | 服务节点 | 0（不限） | 与管理节点失联超过此时长后，快照视为过期：`/health/ready` 和客户端读取返回 503。 |
+| `node:registryForward` | 服务节点 | true | 把注册中心请求转发给管理节点；false 时注册中心请求返回 501。 |
 
 ## 5. 配置快照
 
@@ -189,7 +190,7 @@ flowchart LR
 | 客户端读取（`/ws`、`GET api/config/app/{id}`、v2 published-configurations） | 只看快照：没有快照或已过期返回 503，不等数据库。 |
 | 其他请求（管理节点） | 数据库初始化中返回 503；执行中抛 `DatabaseUnavailableException`（熔断打开）也转成 503 + `Retry-After`。 |
 
-服务节点上 `ServiceNodeRegistryMiddleware` 让 `/api/registercenter`、`/api/v2/service-instances` 返回 501（WebSocket 的注册消息回 `error`）；`ServiceNodeControllerFeatureProvider` 移除其他控制器，其余路由 404。
+服务节点上 `ServiceNodeRegistryMiddleware` 处理 `/api/registercenter`、`/api/v2/service-instances`：白名单内的请求（1.x 的注册、注销、心跳、服务列表查询，v2 的匿名注册和心跳，见 `RegistryForwarder.IsForwarded`）由 `RegistryForwarder` 经 `INodeSyncTransport` 原样转发到管理节点（去掉逐跳头和节点令牌，追加 `X-Forwarded-For`，10 秒超时），管理节点不可达时返回 503 + `Retry-After: 2`；其余请求（v2 需要管理员的 GET / DELETE）和 `node:registryForward=false` 时返回 501。WebSocket 的 `s:ping:{id}` 心跳由 `MessageHandler` 经 `RegistryForwarder.HeartbeatAsync` 转发，成功时回服务列表版本，实例不存在时不回，失败时回 `error`；其他注册消息回 `error`。管理节点的 `IClientBroadcaster` 是 `NodeClientBroadcaster`：除本节点客户端外，还经 `NodeSyncHub.RequestAsync` 发 `action` 请求，让各服务节点通知自己的客户端重新加载服务列表。`ServiceNodeControllerFeatureProvider` 移除其他控制器，其余路由 404。
 
 指标（`Metrics/MeterService.cs`，meter `AgileConfigMeter`，配置 `otlp:metrics:endpoint` 后导出）：原有 App/Config/Service/Client/Node 计数、CPU、内存、拉取计数，2.0 新增 `SnapshotInfo`、`SnapshotGeneratedTime`、`SnapshotLastSyncTime`、`SnapshotLastSyncSuccess`、`SnapshotLastSuccessfulSyncTime`，数据来自 `NodeSnapshotSyncState`。
 
@@ -235,7 +236,7 @@ flowchart LR
 | 快照模型、序列化、文件存储、Store | `src/AgileConfig.Server.Snapshot/` |
 | 快照构建 | `src/AgileConfig.Server.Service/NodeSnapshotBuilder.cs` |
 | 快照刷新与后台核对 | `src/AgileConfig.Server.Apisite/NodeSnapshotService.cs` |
-| 节点同步（Options、Middleware、Hub、Client、Transport、Status、Directory、注册中心限制） | `src/AgileConfig.Server.Apisite/NodeSync/` |
+| 节点同步（Options、Middleware、Hub、Client、Transport、Status、Directory、注册中心转发） | `src/AgileConfig.Server.Apisite/NodeSync/` |
 | 健康检查与 503 | `src/AgileConfig.Server.Apisite/DatabaseAvailabilityMiddleware.cs` |
 | 数据库初始化 / 维护 / 熔断 | `Apisite/DatabaseMaintenanceService.cs`、`InitService`、`Data.Abstraction/DatabaseCircuitBreaker.cs`、`Data.Repository.Selector/DatabaseCircuitRegistry.cs` |
 | 客户端读取 | `Controllers/api/ClientConfigController.cs`、`Application/Configurations/PublishedConfigurationQueryService.cs`、`Websocket/` |
@@ -248,7 +249,7 @@ flowchart LR
 - 管理节点：ReactUi → CORS → 静态文件 → WebSockets → `NodeSyncMiddleware` → `DatabaseAvailabilityMiddleware` → `WebsocketHandlerMiddleware` → 路由 / 认证 → MVC。
 - 服务节点：CORS → `DatabaseAvailabilityMiddleware` → `ServiceNodeRegistryMiddleware` → WebSockets → `WebsocketHandlerMiddleware` → MapControllers。
 
-DI 注意：`NodeSnapshotStore`、`WebsocketCollection` 以**实例**注册为单例，因为事件总线会构建自己的容器，必须共享同一个对象。
+DI 注意：`NodeSnapshotStore`、`WebsocketCollection`、`NodeSyncHub`、`NodeClientBroadcaster` 以**实例**注册为单例，因为事件总线会构建自己的容器，必须共享同一个对象。`TinyEventBus` 的处理器表是静态的，`Register` 按类型去重，同一进程内多个宿主（如测试）不会让处理器重复执行。
 
 ## 12. 测试
 
@@ -269,7 +270,7 @@ DI 注意：`NodeSnapshotStore`、`WebsocketCollection` 以**实例**注册为�
 | 服务节点失联期间，密钥修改和应用禁用不生效 | `node:snapshotMaxStaleSeconds` 可限制；节点页显示各节点快照版本。 |
 | 所有已发布配置都在每个节点内存中 | 大数据量时注意内存。 |
 | 快照明文落盘 | 文件头已预留加密字段，可做成可选加密（密钥不能与快照同卷才有意义）。 |
-| 注册中心只在管理节点 | 可选：服务节点转发注册 / 心跳到管理节点，服务列表随通道同步。 |
+| 注册中心只在管理节点 | 服务节点已转发注册 / 心跳 / 服务列表查询，管理节点不可达时返回 503。可选：服务列表随通道同步到服务节点，管理节点下线时用只读副本回答查询。 |
 | 没有快照的新服务节点依赖管理节点 | 可选：从其他服务节点获取快照。 |
 
 ## 14. 后续任务从哪里看起

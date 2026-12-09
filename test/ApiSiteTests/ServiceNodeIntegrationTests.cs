@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
@@ -265,11 +266,185 @@ public class ServiceNodeIntegrationTests
             Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode, $"{method} {path}");
         }
 
-        // The service registry lives in the management node's database.
-        foreach (var path in new[] { "/api/registercenter/services", "/api/v2/service-instances" })
+        // Managing service instances needs administrator credentials and stays on the management node.
+        foreach (var (method, path) in new[]
+                 {
+                     (HttpMethod.Get, "/api/v2/service-instances"),
+                     (HttpMethod.Get, "/api/v2/service-instances/some-instance"),
+                     (HttpMethod.Delete, "/api/v2/service-instances/some-instance")
+                 })
         {
-            using var response = await GetAsync(node.Client, path);
-            Assert.AreEqual(HttpStatusCode.NotImplemented, response.StatusCode, path);
+            using var request = new HttpRequestMessage(method, path);
+            request.Headers.Authorization = admin;
+            using var response = await node.Client.SendAsync(request);
+            Assert.AreEqual(HttpStatusCode.NotImplemented, response.StatusCode, $"{method} {path}");
+            Assert.AreEqual(ServiceNodeRegistryMiddleware.UnavailableMessage,
+                (await V2ApiSiteTestHost.ReadJsonAsync(response)).GetProperty("message").GetString());
+        }
+
+        using var socket = await ConnectAsync(node.Server);
+        await SendAsync(socket, "s:unknown:some-service");
+        var error = await ReceiveAsync(socket);
+        Assert.AreEqual(ServiceNodeRegistryMiddleware.ErrorAction, error.Action);
+        Assert.AreEqual(ActionModule.RegisterCenter, error.Module);
+        Assert.AreEqual(ServiceNodeRegistryMiddleware.UnavailableMessage, error.Data);
+        // The configuration connection stays open.
+        Assert.AreEqual(release, (await PingAsync(socket)).Data);
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+    }
+
+    [TestMethod]
+    public async Task ServiceNode_ForwardsTheRegistryRequestsOfServiceInstances_ToTheManagementNode()
+    {
+        using var management = StartManagementNode();
+        await AddAppAsync(management);
+        var release = await PublishAsync(management, "value-1");
+        using var node = new ServiceNodeTestHost(new TestNodeSyncTransport(management.Server), Token,
+            _snapshotDirectory);
+        await WaitUntilReadyAsync(node);
+        var hub = management.Services.GetRequiredService<NodeSyncHub>();
+        await WaitUntilAsync(() => hub.Nodes.Any(x => x.NodeId == node.NodeId), "the service node is connected");
+        using var socket = await ConnectAsync(node.Server);
+        Assert.AreEqual(release, (await PingAsync(socket)).Data);
+
+        // 1.x registry API, as used by AgileConfig.Client.
+        var serviceId = $"service-{Guid.NewGuid():N}";
+        using var register = await SendJsonAsync(node.Client, HttpMethod.Post, "/api/registercenter", new
+        {
+            serviceId,
+            serviceName = "forwarded",
+            ip = "127.0.0.1",
+            port = 8080,
+            metaData = Array.Empty<string>(),
+            checkUrl = "",
+            alarmUrl = "",
+            heartBeatMode = "client"
+        });
+        Assert.AreEqual(HttpStatusCode.OK, register.StatusCode, await register.Content.ReadAsStringAsync());
+        var uniqueId = (await V2ApiSiteTestHost.ReadJsonAsync(register)).GetProperty("uniqueId").GetString();
+        Assert.IsFalse(string.IsNullOrEmpty(uniqueId));
+        // The clients of the service node are told to reload their service list.
+        await AssertRegistryReloadAsync(socket);
+
+        using (var services = await node.Client.GetAsync("/api/registercenter/services"))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, services.StatusCode);
+            Assert.IsTrue((await V2ApiSiteTestHost.ReadJsonAsync(services)).EnumerateArray()
+                .Any(x => x.GetProperty("serviceId").GetString() == serviceId));
+        }
+
+        using (var online = await node.Client.GetAsync("/api/registercenter/services/online"))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, online.StatusCode);
+        }
+
+        // Heartbeats over the configuration connection are recorded by the management node.
+        using var direct = await SendJsonAsync(management.Client, HttpMethod.Post, "/api/registercenter/heartbeat",
+            new { uniqueId });
+        var servicesVersion = (await V2ApiSiteTestHost.ReadJsonAsync(direct)).GetProperty("data").GetString();
+        Assert.IsFalse(string.IsNullOrEmpty(servicesVersion));
+        await SendAsync(socket, "s:ping:" + uniqueId);
+        var heartbeat = await ReceiveAsync(socket);
+        Assert.AreEqual(ActionConst.Ping, heartbeat.Action);
+        Assert.AreEqual(ActionModule.RegisterCenter, heartbeat.Module);
+        Assert.AreEqual(servicesVersion, heartbeat.Data);
+        // Like the management node, no answer for an unknown instance.
+        await SendAsync(socket, "s:ping:unknown-instance");
+        Assert.AreEqual(release, (await PingAsync(socket)).Data);
+
+        using (var unregister = await SendJsonAsync(node.Client, HttpMethod.Delete,
+                   "/api/registercenter/" + uniqueId, new { serviceId }))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, unregister.StatusCode, await unregister.Content.ReadAsStringAsync());
+        }
+
+        await AssertRegistryReloadAsync(socket);
+
+        // v2 registration and heartbeat.
+        using var v2Register = await SendJsonAsync(node.Client, HttpMethod.Post, "/api/v2/service-instances", new
+        {
+            serviceId = $"service-{Guid.NewGuid():N}",
+            name = "forwarded-v2",
+            ipAddress = "127.0.0.1",
+            port = 8081,
+            metadata = Array.Empty<string>(),
+            heartbeatMode = "client",
+            healthCheckUrl = "",
+            alarmUrl = ""
+        });
+        Assert.AreEqual(HttpStatusCode.Created, v2Register.StatusCode, await v2Register.Content.ReadAsStringAsync());
+        var instanceId = (await V2ApiSiteTestHost.ReadJsonAsync(v2Register)).GetProperty("id").GetString();
+        await AssertRegistryReloadAsync(socket);
+
+        using (var v2Heartbeat = await node.Client.PutAsync($"/api/v2/service-instances/{instanceId}/heartbeat",
+                   null))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, v2Heartbeat.StatusCode);
+            Assert.AreEqual(instanceId,
+                (await V2ApiSiteTestHost.ReadJsonAsync(v2Heartbeat)).GetProperty("serviceInstanceId").GetString());
+        }
+
+        using (var unknown = await node.Client.PutAsync("/api/v2/service-instances/unknown-instance/heartbeat",
+                   null))
+        {
+            Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
+        }
+
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+    }
+
+    [TestMethod]
+    public async Task ServiceNode_AnswersRegistryRequestsWith503_WhileTheManagementNodeCannotBeReached()
+    {
+        using var management = StartManagementNode();
+        await AddAppAsync(management);
+        var release = await PublishAsync(management, "value-1");
+        var transport = new TestNodeSyncTransport(management.Server);
+        using var node = new ServiceNodeTestHost(transport, Token, _snapshotDirectory);
+        await WaitUntilReadyAsync(node);
+        using var socket = await ConnectAsync(node.Server);
+        Assert.AreEqual(release, (await PingAsync(socket)).Data);
+
+        transport.GoOffline();
+        using (var register = await SendJsonAsync(node.Client, HttpMethod.Post, "/api/registercenter",
+                   new { serviceId = "offline", serviceName = "offline", ip = "127.0.0.1", port = 8080 }))
+        {
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, register.StatusCode);
+            Assert.AreEqual(TimeSpan.FromSeconds(2), register.Headers.RetryAfter?.Delta);
+            Assert.AreEqual(RegistryForwarder.UpstreamUnavailableMessage,
+                (await V2ApiSiteTestHost.ReadJsonAsync(register)).GetProperty("message").GetString());
+        }
+
+        await SendAsync(socket, "s:ping:some-service");
+        var error = await ReceiveAsync(socket);
+        Assert.AreEqual(ServiceNodeRegistryMiddleware.ErrorAction, error.Action);
+        Assert.AreEqual(ActionModule.RegisterCenter, error.Module);
+        Assert.AreEqual(RegistryForwarder.UpstreamUnavailableMessage, error.Data);
+        // Configuration is still served from the snapshot.
+        Assert.AreEqual(release, (await PingAsync(socket)).Data);
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+    }
+
+    [TestMethod]
+    public async Task ServiceNode_AnswersRegistryRequestsWith501_WhenForwardingIsOff()
+    {
+        using var management = StartManagementNode();
+        await AddAppAsync(management);
+        var release = await PublishAsync(management, "value-1");
+        using var node = new ServiceNodeTestHost(new TestNodeSyncTransport(management.Server), Token,
+            _snapshotDirectory, x => x["node:registryForward"] = "false");
+        await WaitUntilReadyAsync(node);
+
+        foreach (var (method, path) in new[]
+                 {
+                     (HttpMethod.Post, "/api/registercenter"),
+                     (HttpMethod.Get, "/api/registercenter/services"),
+                     (HttpMethod.Post, "/api/v2/service-instances")
+                 })
+        {
+            using var response = await SendJsonAsync(node.Client, method, path,
+                method == HttpMethod.Get ? null : new { serviceId = "not-forwarded" });
+            Assert.AreEqual(HttpStatusCode.NotImplemented, response.StatusCode, $"{method} {path}");
             Assert.AreEqual(ServiceNodeRegistryMiddleware.UnavailableMessage,
                 (await V2ApiSiteTestHost.ReadJsonAsync(response)).GetProperty("message").GetString());
         }
@@ -278,9 +453,7 @@ public class ServiceNodeIntegrationTests
         await SendAsync(socket, "s:ping:some-service");
         var error = await ReceiveAsync(socket);
         Assert.AreEqual(ServiceNodeRegistryMiddleware.ErrorAction, error.Action);
-        Assert.AreEqual(ActionModule.RegisterCenter, error.Module);
         Assert.AreEqual(ServiceNodeRegistryMiddleware.UnavailableMessage, error.Data);
-        // The configuration connection stays open.
         Assert.AreEqual(release, (await PingAsync(socket)).Data);
         await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
     }
@@ -412,6 +585,21 @@ public class ServiceNodeIntegrationTests
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Authorization = V2ApiSiteTestHost.BasicAuthentication(AppId, secret);
         return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> SendJsonAsync(HttpClient client, HttpMethod method, string path,
+        object body)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body != null) request.Content = JsonContent.Create(body);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task AssertRegistryReloadAsync(WebSocket socket)
+    {
+        var action = await ReceiveAsync(socket);
+        Assert.AreEqual(ActionModule.RegisterCenter, action.Module);
+        Assert.AreEqual(ActionConst.Reload, action.Action);
     }
 
     private static async Task AssertClientsAreServedAsync(HttpClient client, string value, string releaseId)

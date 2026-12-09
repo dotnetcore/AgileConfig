@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
 
@@ -9,12 +10,12 @@ public class WebsocketMessageHandlers
     public readonly List<IMessageHandler> MessageHandlers;
 
     public WebsocketMessageHandlers(INodeSnapshotStore snapshotStore, IRegisterCenterService registerCenterService,
-        IServiceInfoService serviceInfoService)
+        IServiceInfoService serviceInfoService, RegistryForwarder registryForwarder = null)
     {
         MessageHandlers =
         [
             new OldMessageHandler(snapshotStore),
-            new MessageHandler(snapshotStore, registerCenterService, serviceInfoService)
+            new MessageHandler(snapshotStore, registerCenterService, serviceInfoService, registryForwarder)
         ];
     }
 

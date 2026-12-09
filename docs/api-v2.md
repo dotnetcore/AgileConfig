@@ -45,9 +45,11 @@ Node IDs are opaque URL-safe values returned by the API. Clients should not cons
 Nodes are read-only: service nodes appear while they are connected to the management node and cannot be added or
 removed through the API.
 
-All endpoints above are served by the management node. A service node (a node with `node:upstream`) only serves
-`published-configurations`; the `service-instances` endpoints return `501 Not Implemented` there and the other
-endpoints return `404 Not Found`.
+All endpoints above are served by the management node. A service node (a node with `node:upstream`) serves
+`published-configurations` and forwards `POST /api/v2/service-instances` and
+`PUT /api/v2/service-instances/{serviceInstanceId}/heartbeat` to the management node (`503 Service Unavailable` with
+`Retry-After` while it cannot be reached). The other `service-instances` endpoints return `501 Not Implemented`
+there, as do all of them when `node:registryForward` is `false`, and the other endpoints return `404 Not Found`.
 
 ## HTTP semantics
 

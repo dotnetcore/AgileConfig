@@ -138,8 +138,8 @@ public class ServiceStatusUpdateHandler : IEventHandler<ServiceStatusUpdateEvent
 }
 
 /// <summary>
-///     The registry runs on the management node only, so only clients connected to this node are told to reload
-///     their service list.
+///     Tells every client to reload its service list. The registry runs on the management node, whose broadcaster
+///     also reaches the clients connected to service nodes.
 /// </summary>
 internal static class RegistryClients
 {

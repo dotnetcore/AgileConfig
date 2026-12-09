@@ -73,7 +73,7 @@ Restful API:
 | 手动添加、删除节点：管理界面、`POST`/`DELETE /api/node`、`POST`/`DELETE /api/v2/nodes`、节点增删权限、`agc_server_node` 表 | 只读的节点列表，显示管理节点和已连接的服务节点 |
 | `/RemoteOP/*` 接口和节点之间的 HTTP 调用 | 带令牌认证的节点通道 `/nodesync/ws` |
 | 客户端读取配置时访问数据库，并依赖短时缓存 | 配置快照，见下文 |
-| 每个节点都提供服务注册中心 | 服务注册中心只在管理节点上，服务节点返回 `501` |
+| 每个节点都提供服务注册中心 | 服务注册中心在管理节点上，服务节点把注册、心跳和服务列表查询转发给管理节点 |
 
 配置客户端及其通讯协议不变，老版本客户端仍然可用。
    
@@ -105,7 +105,7 @@ AgileConfig的架构比较简单，主要是分3块：
 ### 客户端
 客户端程序是使用netstandard2.0开发的一个类库，方便.net core程序接入，nuget搜 agileconfig.client 就可以安装。可以在启动客户端的时候配置多个节点的地址，客户端会随机挑选一个进行连接，连接成功后会维持一个websocket长连接。如果连接的节点发生故障导致连接中断，客户端会继续随机一个节点进行连接，直到连接成功。
 ### 节点、管理程序
-节点是使用asp.net core开发的一个服务，分为两种角色：没有配置 `node:upstream` 的是管理节点，连接数据库，同时提供管理程序、服务注册中心和客户端配置读取；配置了 `node:upstream` 的是服务节点，不连接数据库，从管理节点同步配置快照，只为客户端提供配置读取。详见下文的[管理节点与服务节点](#管理节点与服务节点)。
+节点是使用asp.net core开发的一个服务，分为两种角色：没有配置 `node:upstream` 的是管理节点，连接数据库，同时提供管理程序、服务注册中心和客户端配置读取；配置了 `node:upstream` 的是服务节点，不连接数据库，从管理节点同步配置快照，为客户端提供配置读取，并把服务注册请求转发给管理节点。详见下文的[管理节点与服务节点](#管理节点与服务节点)。
 ### 数据库
 使用数据库来存储数据，目前支持 `Sqlserver`, `Mysql`, `Sqlite`, `PostgreSql`, `Oracle` 五种关系型数据库以及 `mongodb` 非关系型数据库。最新版本已经切换为Freesql为数据访问组件。Freesql对多数据库的支持更加强劲，特别是对国产数据库的支持。但是因为没有国产数据库的测试环境，本项目并未支持，如果有需要我可是开分支尝试支持，但是测试工作就要靠用户啦。
 ### 关于高可用
@@ -113,7 +113,7 @@ AgileConfig的架构比较简单，主要是分3块：
 | 问题 | 影响 | 说明 |   
 | ---- | ---- | ---- |   
 | 数据库不可用 | 不能修改和发布配置，客户端无影响 | 所有节点继续用快照提供读取，重启后只要快照目录还在也能继续读取；管理接口和服务注册接口返回 `503`，管理界面显示只读提示 |
-| 管理节点下线 | 无法维护配置，服务注册不可用，客户端无影响 | 连接在管理节点上的客户端重连至其他节点；服务节点继续用最后一次同步的快照提供读取，重启后从快照目录恢复，管理节点恢复后自动同步。配置了 `node:snapshotMaxStaleSeconds` 时，超时后服务节点停止提供读取 |
+| 管理节点下线 | 无法维护配置，服务注册不可用，客户端无影响 | 连接在管理节点上的客户端重连至其他节点；服务节点继续用最后一次同步的快照提供读取，重启后从快照目录恢复，管理节点恢复后自动同步。配置了 `node:snapshotMaxStaleSeconds` 时，超时后服务节点停止提供读取。服务节点上的服务注册请求返回 `503` |
 | 某个服务节点下线 | 客户端重连至其他节点 | 无任何影响 |    
 | 所有节点下线 | 客户端从内存读取配置 | 启动的客户端会从内存读取配置，未启动的客户端会再尝试连接到节点多次失败后，尝试从本地文件缓存读取配置，保证应用可以启动 |    
    
@@ -150,7 +150,8 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 #### 管理节点与服务节点
 
 - **管理节点**：没有配置 `node:upstream` 的节点。连接数据库，提供管理界面、管理接口和服务注册中心，同时为客户端提供配置。管理界面总是开启，`adminConsole` 配置项已删除；`cluster` 配置项和节点启动时自行登记地址的功能也已删除。
-- **服务节点**：配置了 `node:upstream` 的节点，不需要任何数据库配置。它从管理节点同步配置快照，只为配置客户端提供服务：WebSocket 连接 `/ws`、`GET /api/config/app/{appId}`、`GET /api/v2/applications/{appId}/environments/{env}/published-configurations`，以及 `/health/live`、`/health/ready`、`/health/status`。管理界面和其他管理接口返回 `404`；服务注册接口（`/api/registercenter/*`、`/api/v2/service-instances*`）返回 `501`，WebSocket 上的服务注册消息收到错误响应、连接保持。服务注册请连接管理节点。
+- **服务节点**：配置了 `node:upstream` 的节点，不需要任何数据库配置。它从管理节点同步配置快照，为配置客户端提供服务：WebSocket 连接 `/ws`、`GET /api/config/app/{appId}`、`GET /api/v2/applications/{appId}/environments/{env}/published-configurations`，以及 `/health/live`、`/health/ready`、`/health/status`，并转发服务注册请求（见下一条）。管理界面和其他管理接口返回 `404`。
+- **服务节点上的服务注册**：注册中心在管理节点上。服务节点把 `POST /api/registercenter`、`DELETE /api/registercenter/{id}`、`POST /api/registercenter/heartbeat`、`GET /api/registercenter/services`、`.../services/online`、`.../services/offline`、`POST /api/v2/service-instances`、`PUT /api/v2/service-instances/{id}/heartbeat` 转发给管理节点，客户端通过 WebSocket 发送的心跳也会转发。注册中心发生变化时，连接在服务节点上的客户端同样会收到重新加载服务列表的通知。管理节点不可达期间，这些请求返回 `503` 和 `Retry-After`，WebSocket 心跳收到错误响应，连接保持，配置读取不受影响。需要管理员权限的 `GET /api/v2/service-instances*`、`DELETE /api/v2/service-instances/{id}` 以及 WebSocket 上的其他服务注册消息不转发，返回 `501` 或错误响应。`node:registryForward` 设为 `false` 时，所有服务注册请求返回 `501`。
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -158,6 +159,7 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 | `node:token` | 空 | 管理节点与服务节点共用的同步令牌。服务节点必须配置；管理节点没有配置时不提供同步接口 |
 | `node:id` | 空 | 节点标识，显示在节点列表中。1 到 253 个 ASCII 字母、数字、`.`、`-` 或 `_`，必须以字母或数字开头和结尾，Kubernetes Pod 名、主机名都符合；首尾空白会被忽略，其他取值会导致节点启动失败。为空时首次启动自动生成，并保存在快照目录的 `node-id` 文件中 |
 | `node:snapshotMaxStaleSeconds` | `0` | 仅服务节点。快照超过该秒数没有和管理节点确认时，客户端读取和 `GET /health/ready` 返回 `503`；`0` 表示不限制 |
+| `node:registryForward` | `true` | 仅服务节点。把服务注册请求转发给管理节点；设为 `false` 时服务注册请求返回 `501` |
 
 同步过程：
 
@@ -222,7 +224,7 @@ sudo docker run \
 
 快照目录挂载到宿主机后，节点在数据库不可用时重启也能继续为客户端提供配置。快照目录以明文保存配置，请按数据库文件同等级别保护。
 
-需要横向扩展，或者希望管理节点下线时客户端仍能读取配置，可以增加服务节点。服务节点不需要数据库配置，只需要管理节点地址和同步令牌，管理节点也要配置同一个 `node__token`；服务注册请连接管理节点：
+需要横向扩展，或者希望管理节点下线时客户端仍能读取配置，可以增加服务节点。服务节点不需要数据库配置，只需要管理节点地址和同步令牌，管理节点也要配置同一个 `node__token`；服务节点会把服务注册转发给管理节点：
 ``` shell
 sudo docker run \
 --name agile_config_node1 \

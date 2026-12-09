@@ -76,7 +76,7 @@ API:
 | Adding and removing nodes by hand: console, `POST`/`DELETE /api/node`, `POST`/`DELETE /api/v2/nodes`, the node add/delete permissions, the `agc_server_node` table | A read-only node list of the management node and the service nodes connected to it |
 | The `/RemoteOP/*` endpoints and the HTTP calls between nodes | The authenticated node channel `/nodesync/ws` |
 | Reading configuration from the database for clients, with short-lived caches | The configuration snapshot |
-| The service registry on every node | The service registry on the management node only; service nodes answer `501` |
+| The service registry on every node | The service registry on the management node; service nodes forward registration, heartbeats and service-list reads to it |
 
 Configuration clients and their protocol are unchanged, including old clients.
 
@@ -91,7 +91,7 @@ Node is just a .net core app . Client connect to the node in real time over webs
 | Role | How | Database | Serves |
 | --- | --- | --- | --- |
 | Management node | no `node:upstream` | yes, the only node that uses it | admin console, management API, service registry, configuration clients |
-| Service node | `node:upstream` and `node:token` | no | configuration clients only, from a snapshot synced from the management node |
+| Service node | `node:upstream` and `node:token` | no | configuration clients, from a snapshot synced from the management node; forwards service registration and heartbeats to the management node |
 
 | Setting | Nodes | Default | Description |
 | --- | --- | --- | --- |
@@ -101,11 +101,12 @@ Node is just a .net core app . Client connect to the node in real time over webs
 | `node:snapshotDir` | both | `data/snapshot` | Snapshot directory (`/app/data/snapshot` in Docker), also holds the generated `node-id` file |
 | `node:syncIntervalSeconds` | both | `30` | Snapshot check interval: against the database, or against the management node |
 | `node:snapshotMaxStaleSeconds` | service | `0` (no limit) | How long a service node may serve a snapshot it could not confirm with the management node |
+| `node:registryForward` | service | `true` | Forward service registration, heartbeats and service-list reads to the management node. `false`: service registry requests get `501` |
 
 - Every node serves clients from its configuration snapshot, in memory and in `node:snapshotDir`. When the database is unavailable, clients keep reading the last published configuration but nothing can be published, and the admin console shows a read-only banner. When the management node is unavailable, service nodes keep serving, also after their own restart.
 - The snapshot directory holds published configuration and application secrets **in plain text**. Protect it like the database files, and mount it on a persistent volume in containers.
 - `GET /health/live` reports that the process runs, `GET /health/ready` that a usable snapshot is loaded, `GET /health/status` the role and database state.
-- The service registry is available on the management node only.
+- The service registry runs on the management node. Service nodes forward registration, heartbeats and service-list reads to it and answer `503` while it cannot be reached.
 
 Details: [English guide](README_EN.md#management-node-and-service-nodes), [behavior during outages](README_EN.md#behavior-during-outages), [health checks, status and metrics](README_EN.md#health-checks-status-and-metrics), [Chinese guide](README_CN.md#管理节点与服务节点).
 ### database

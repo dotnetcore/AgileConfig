@@ -19,17 +19,20 @@ namespace AgileConfig.Server.Apisite.Websocket.MessageHandlers;
 internal class MessageHandler : IMessageHandler
 {
     private readonly IRegisterCenterService _registerCenterService;
+    private readonly RegistryForwarder _registryForwarder;
     private readonly IServiceInfoService _serviceInfoService;
     private readonly INodeSnapshotStore _snapshotStore;
 
     public MessageHandler(
         INodeSnapshotStore snapshotStore,
         IRegisterCenterService registerCenterService,
-        IServiceInfoService serviceInfoService)
+        IServiceInfoService serviceInfoService,
+        RegistryForwarder registryForwarder = null)
     {
         _snapshotStore = snapshotStore;
         _registerCenterService = registerCenterService;
         _serviceInfoService = serviceInfoService;
+        _registryForwarder = registryForwarder;
     }
 
     private int ClientVersion { get; set; }
@@ -73,13 +76,36 @@ internal class MessageHandler : IMessageHandler
         }
         else if (message.StartsWith("s:", StringComparison.Ordinal) && _registerCenterService == null)
         {
-            // Service nodes have no registry; answer explicitly and keep the configuration connection open.
-            await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
+            // A service node has no registry: heartbeats are forwarded to the management node. Other registry
+            // messages are answered explicitly, and the configuration connection stays open.
+            if (_registryForwarder != null && message.StartsWith("s:ping:", StringComparison.Ordinal))
             {
-                Action = ServiceNodeRegistryMiddleware.ErrorAction,
-                Module = ActionModule.RegisterCenter,
-                Data = ServiceNodeRegistryMiddleware.UnavailableMessage
-            }));
+                var heartbeat = await _registryForwarder.HeartbeatAsync(message[7..], CancellationToken.None);
+                if (heartbeat.Status == RegistryHeartbeatStatus.Received)
+                    await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
+                    {
+                        Action = ActionConst.Ping,
+                        Module = ActionModule.RegisterCenter,
+                        Data = heartbeat.ServicesVersion
+                    }));
+                // Like the management node, no answer for an instance the registry does not know.
+                else if (heartbeat.Status == RegistryHeartbeatStatus.Failed)
+                    await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
+                    {
+                        Action = ServiceNodeRegistryMiddleware.ErrorAction,
+                        Module = ActionModule.RegisterCenter,
+                        Data = RegistryForwarder.UpstreamUnavailableMessage
+                    }));
+            }
+            else
+            {
+                await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
+                {
+                    Action = ServiceNodeRegistryMiddleware.ErrorAction,
+                    Module = ActionModule.RegisterCenter,
+                    Data = ServiceNodeRegistryMiddleware.UnavailableMessage
+                }));
+            }
         }
         else if (message.StartsWith("s:ping:"))
         {
