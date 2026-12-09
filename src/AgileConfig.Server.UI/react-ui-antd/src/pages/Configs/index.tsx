@@ -498,8 +498,6 @@ const Configs: React.FC<ConfigsProps> = (props) => {
         <SendOutlined className={styles.pendingIcon} />
         <span>
           <b>{intl.formatMessage({ id: 'pages.configs.pending.count' }, { count: pendingCount })}</b>
-          {intl.formatMessage({ id: 'pages.configs.pending.to' })}
-          <EnvTag env={currentEnv} />
         </span>
         <span className={styles.pendingSummary}>
           {intl.formatMessage(
@@ -526,10 +524,10 @@ const Configs: React.FC<ConfigsProps> = (props) => {
           >
             {selectedPending.length > 0
               ? intl.formatMessage(
-                  { id: 'pages.configs.pending.publish_selected_to' },
-                  { count: selectedPending.length, env: currentEnv },
+                  { id: 'pages.configs.pending.publish_selected' },
+                  { count: selectedPending.length },
                 )
-              : intl.formatMessage({ id: 'pages.configs.pending.publish_to' }, { env: currentEnv })}
+              : intl.formatMessage({ id: 'pages.configs.pending.publish' })}
           </Button>
         </RequireFunction>
       </div>
@@ -544,7 +542,6 @@ const Configs: React.FC<ConfigsProps> = (props) => {
     <PageContainer pageHeaderRender={false}>
       <div className={styles.page}>
       <PageHeader
-        avatar={appName}
         title={appName}
         meta={
           <>
@@ -557,23 +554,6 @@ const Configs: React.FC<ConfigsProps> = (props) => {
             {canPublish && (
               <Button icon={<HistoryOutlined />} onClick={() => setVersionHistoryFormModalVisible(true)}>
                 {intl.formatMessage({ id: 'pages.config.history.title' })}
-              </Button>
-            )}
-            {canAdd && (
-              <Button icon={<UploadOutlined />} onClick={() => setjsonImportFormModalVisible(true)}>
-                {intl.formatMessage({ id: 'pages.configs.table.cols.action.importfromjosnfile' })}
-              </Button>
-            )}
-            {canAdd && (
-              <Button
-                data-testid="config-create"
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  setCreateModalVisible(true);
-                }}
-              >
-                {intl.formatMessage({ id: 'pages.configs.from.title.add' })}
               </Button>
             )}
           </>
@@ -683,16 +663,37 @@ const Configs: React.FC<ConfigsProps> = (props) => {
           </Button>
         </RequireFunction>
           ,
+          canAdd ? (
+            <Button
+              key="create"
+              data-testid="config-create"
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setCreateModalVisible(true);
+              }}
+            >
+              {intl.formatMessage({ id: 'pages.configs.from.title.add' })}
+            </Button>
+          ) : null,
           <Dropdown
             key="more"
             menu={{
               items: [
+                canAdd
+                  ? {
+                      key: 'import',
+                      icon: <UploadOutlined />,
+                      label: intl.formatMessage({ id: 'pages.configs.table.cols.action.importfromjosnfile' }),
+                    }
+                  : null,
                 canAdd
                   ? { key: 'syncEnv', label: intl.formatMessage({ id: 'pages.configs.env_sync' }) }
                   : null,
                 { key: 'export', label: intl.formatMessage({ id: 'pages.configs.table.cols.action.exportJson' }) },
               ],
               onClick: ({ key }) => {
+                if (key === 'import') setjsonImportFormModalVisible(true);
                 if (key === 'syncEnv') setEnvSyncModalVisible(true);
                 if (key === 'export') handleExportJson(appId, currentEnv);
               },
