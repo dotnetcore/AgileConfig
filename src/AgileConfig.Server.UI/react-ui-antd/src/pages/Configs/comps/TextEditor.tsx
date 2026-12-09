@@ -1,4 +1,4 @@
-import { Button, message, Modal, Checkbox, Tooltip } from 'antd';
+import { Button, message, Modal, Checkbox, Tooltip, Space } from 'antd';
 import Editor from '@monaco-editor/react';
 import React, { useState, useEffect } from 'react';
 import { getConfigsKvList, saveKvList } from '../service';
@@ -89,8 +89,8 @@ const TextEditor: React.FC<TextEditorProps> = (props) => {
               id: 'pages.configs.textEditor.format'
             })}
           </div>
-          <div>
-            <span style={{ marginRight: '12px' }}>
+          <Space size={8} align="center">
+            <span style={{ marginRight: '4px' }}>
               <Checkbox onChange={onIsPatchChange} value={isPatch}>
                 {intl.formatMessage({
                   id: 'pages.configs.textEditor.patchMode'
@@ -125,7 +125,7 @@ const TextEditor: React.FC<TextEditorProps> = (props) => {
                 id: 'save'
               })}
             </Button>
-          </div>
+          </Space>
         </div>
       }
     >
