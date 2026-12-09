@@ -13,31 +13,16 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 
 /// <summary>
 ///     The service registry is kept in the management node's database, which service nodes do not have. A service
-///     node forwards the registry requests of service instances to the management node (see
-///     <see cref="RegistryForwarder" />); other registry requests, or all of them when <c>node:registryForward</c> is
-///     false, get an explicit error instead of a plain 404.
+///     node forwards every registry request to the management node (see <see cref="RegistryForwarder" />), so its
+///     clients can use the registry like on every node of 1.13.4.
 /// </summary>
-public sealed class ServiceNodeRegistryMiddleware(RequestDelegate next, RegistryForwarder forwarder = null)
+public sealed class ServiceNodeRegistryMiddleware(RequestDelegate next, RegistryForwarder forwarder)
 {
-    /// <summary>Action of the websocket reply to an <c>s:</c> registry message that cannot be handled.</summary>
-    public const string ErrorAction = "error";
-
-    public const string UnavailableMessage = "The service registry is only available on the management node.";
-
-    private static readonly string[] RegistryPaths = ["/api/registercenter", "/api/v2/service-instances"];
-
     public async Task InvokeAsync(HttpContext context)
     {
-        if (RegistryPaths.Any(x => context.Request.Path.StartsWithSegments(x, StringComparison.OrdinalIgnoreCase)))
+        if (RegistryForwarder.IsRegistryRequest(context.Request))
         {
-            if (forwarder != null && RegistryForwarder.IsForwarded(context.Request))
-            {
-                await forwarder.ForwardAsync(context);
-                return;
-            }
-
-            context.Response.StatusCode = StatusCodes.Status501NotImplemented;
-            await context.Response.WriteAsJsonAsync(new { message = UnavailableMessage }, context.RequestAborted);
+            await forwarder.ForwardAsync(context);
             return;
         }
 

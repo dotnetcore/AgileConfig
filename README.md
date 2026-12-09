@@ -91,7 +91,7 @@ Node is just a .net core app . Client connect to the node in real time over webs
 | Role | How | Database | Serves |
 | --- | --- | --- | --- |
 | Management node | no `node:upstream` | yes, the only node that uses it | admin console, management API, service registry, configuration clients |
-| Service node | `node:upstream` and `node:token` | no | configuration clients, from a snapshot synced from the management node; forwards service registration and heartbeats to the management node |
+| Service node | `node:upstream` and `node:token` | no | configuration clients, from a snapshot synced from the management node; service registry, by forwarding to the management node |
 
 | Setting | Nodes | Default | Description |
 | --- | --- | --- | --- |
@@ -101,12 +101,11 @@ Node is just a .net core app . Client connect to the node in real time over webs
 | `node:snapshotDir` | both | `data/snapshot` | Snapshot directory (`/app/data/snapshot` in Docker), also holds the generated `node-id` file |
 | `node:syncIntervalSeconds` | both | `30` | Snapshot check interval: against the database, or against the management node |
 | `node:snapshotMaxStaleSeconds` | service | `0` (no limit) | How long a service node may serve a snapshot it could not confirm with the management node |
-| `node:registryForward` | service | `true` | Forward service registration, heartbeats and service-list reads to the management node. `false`: service registry requests get `501` |
 
 - Every node serves clients from its configuration snapshot, in memory and in `node:snapshotDir`. When the database is unavailable, clients keep reading the last published configuration but nothing can be published, and the admin console shows a read-only banner. When the management node is unavailable, service nodes keep serving, also after their own restart.
 - The snapshot directory holds published configuration and application secrets **in plain text**. Protect it like the database files, and mount it on a persistent volume in containers.
 - `GET /health/live` reports that the process runs, `GET /health/ready` that a usable snapshot is loaded, `GET /health/status` the role and database state.
-- The service registry runs on the management node. Service nodes forward registration, heartbeats and service-list reads to it and answer `503` while it cannot be reached.
+- The service registry runs on the management node. Service nodes serve the same registry API as every node of 1.13.4 by forwarding it to the management node, and answer `503` while it cannot be reached.
 
 Details: [English guide](README_EN.md#management-node-and-service-nodes), [behavior during outages](README_EN.md#behavior-during-outages), [health checks, status and metrics](README_EN.md#health-checks-status-and-metrics), [Chinese guide](README_CN.md#管理节点与服务节点).
 ### database

@@ -46,10 +46,9 @@ Nodes are read-only: service nodes appear while they are connected to the manage
 removed through the API.
 
 All endpoints above are served by the management node. A service node (a node with `node:upstream`) serves
-`published-configurations` and forwards `POST /api/v2/service-instances` and
-`PUT /api/v2/service-instances/{serviceInstanceId}/heartbeat` to the management node (`503 Service Unavailable` with
-`Retry-After` while it cannot be reached). The other `service-instances` endpoints return `501 Not Implemented`
-there, as do all of them when `node:registryForward` is `false`, and the other endpoints return `404 Not Found`.
+`published-configurations` and, as every node of 1.13.4 did, the `service-instances` endpoints: it forwards them with
+their credentials to the management node (`503 Service Unavailable` with `Retry-After` while it cannot be reached).
+The other endpoints return `404 Not Found` there.
 
 ## HTTP semantics
 

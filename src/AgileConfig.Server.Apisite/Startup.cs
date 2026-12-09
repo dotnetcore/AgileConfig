@@ -162,7 +162,7 @@ public class Startup
             new HttpNodeSyncTransport(sp.GetRequiredService<IHttpClientFactory>(), IsTrustSSL(Configuration)));
         services.AddSingleton<NodeSyncClient>();
         services.AddHostedService(sp => sp.GetRequiredService<NodeSyncClient>());
-        if (nodeOptions.RegistryForward) services.AddSingleton<RegistryForwarder>();
+        services.AddSingleton<RegistryForwarder>();
     }
 
     // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.

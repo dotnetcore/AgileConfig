@@ -40,7 +40,7 @@
 | 存储 | 内存 + 磁盘（gzip、带文件头和校验），保留当前版和上一版。 |
 | 加密 | 第一版不加密，文件头已预留 `encryption` 字段。快照目录包含明文配置，文件权限由运维负责。 |
 | 管理节点也读快照 | 管理节点和服务节点走同一套读取逻辑，进程内直接交接快照，不连接自己。 |
-| 注册中心 | 只在管理节点运行（要写数据库）。服务节点把注册、注销、心跳和服务列表查询转发给管理节点（`node:registryForward`，默认开），管理节点把注册中心变化推送给服务节点上的客户端。 |
+| 注册中心 | 只在管理节点运行（要写数据库）。服务节点与 1.13.4 的每个节点一样提供完整的注册中心接口：全部转发给管理节点；管理节点把注册中心变化推送给服务节点上的客户端。 |
 | 老客户端 | 继续支持 1.7.6 及以下（快照加载时计算旧的 MD5 版本号）。 |
 
 不做的事：数据库不可用时仍能发布；多个管理节点 / 管理节点高可用；服务节点之间互相同步；用户密码和应用密钥改存哈希。
@@ -80,7 +80,6 @@ flowchart LR
 | `node:snapshotDir` | 两者 | `data/snapshot` | 相对 ContentRootPath。包含明文配置。 |
 | `node:syncIntervalSeconds` | 两者 | 30 | 管理节点核对数据库 / 服务节点核对管理节点的间隔，必须 > 0。 |
 | `node:snapshotMaxStaleSeconds` | 服务节点 | 0（不限） | 与管理节点失联超过此时长后，快照视为过期：`/health/ready` 和客户端读取返回 503。 |
-| `node:registryForward` | 服务节点 | true | 把注册中心请求转发给管理节点；false 时注册中心请求返回 501。 |
 
 ## 5. 配置快照
 
@@ -190,7 +189,7 @@ flowchart LR
 | 客户端读取（`/ws`、`GET api/config/app/{id}`、v2 published-configurations） | 只看快照：没有快照或已过期返回 503，不等数据库。 |
 | 其他请求（管理节点） | 数据库初始化中返回 503；执行中抛 `DatabaseUnavailableException`（熔断打开）也转成 503 + `Retry-After`。 |
 
-服务节点上 `ServiceNodeRegistryMiddleware` 处理 `/api/registercenter`、`/api/v2/service-instances`：白名单内的请求（1.x 的注册、注销、心跳、服务列表查询，v2 的匿名注册和心跳，见 `RegistryForwarder.IsForwarded`）由 `RegistryForwarder` 经 `INodeSyncTransport` 原样转发到管理节点（去掉逐跳头和节点令牌，追加 `X-Forwarded-For`，10 秒超时），管理节点不可达时返回 503 + `Retry-After: 2`；其余请求（v2 需要管理员的 GET / DELETE）和 `node:registryForward=false` 时返回 501。WebSocket 的 `s:ping:{id}` 心跳由 `MessageHandler` 经 `RegistryForwarder.HeartbeatAsync` 转发，成功时回服务列表版本，实例不存在时不回，失败时回 `error`；其他注册消息回 `error`。管理节点的 `IClientBroadcaster` 是 `NodeClientBroadcaster`：除本节点客户端外，还经 `NodeSyncHub.RequestAsync` 发 `action` 请求，让各服务节点通知自己的客户端重新加载服务列表。`ServiceNodeControllerFeatureProvider` 移除其他控制器，其余路由 404。
+服务节点上 `ServiceNodeRegistryMiddleware` 把 `/api/registercenter`、`/api/v2/service-instances` 下的所有请求（与 1.13.4 每个节点提供的注册中心接口一致，包括 v2 需要管理员的 GET / DELETE）交给 `RegistryForwarder`，经 `INodeSyncTransport` 原样转发到管理节点（保留 `Authorization` 由管理节点鉴权，去掉逐跳头和节点令牌，追加 `X-Forwarded-For`，10 秒超时；管理节点按自己地址生成的 `Location` 改写为本节点地址），管理节点不可达时返回 503 + `Retry-After: 2`。WebSocket 的 `s:ping:{id}` 心跳由 `MessageHandler` 经 `RegistryForwarder.HeartbeatAsync` 转发，成功时回服务列表版本；实例不存在或管理节点不可达时不回（与 1.13.4 以及管理节点数据库不可用时一致），连接保持；其他无法处理的消息与 1.13.4 一样回 `0`。管理节点的 `IClientBroadcaster` 是 `NodeClientBroadcaster`：除本节点客户端外，还经 `NodeSyncHub.RequestAsync` 发 `action` 请求，让各服务节点通知自己的客户端重新加载服务列表。`ServiceNodeControllerFeatureProvider` 移除其他控制器，其余路由 404。
 
 指标（`Metrics/MeterService.cs`，meter `AgileConfigMeter`，配置 `otlp:metrics:endpoint` 后导出）：原有 App/Config/Service/Client/Node 计数、CPU、内存、拉取计数，2.0 新增 `SnapshotInfo`、`SnapshotGeneratedTime`、`SnapshotLastSyncTime`、`SnapshotLastSyncSuccess`、`SnapshotLastSuccessfulSyncTime`，数据来自 `NodeSnapshotSyncState`。
 

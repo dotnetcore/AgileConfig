@@ -74,54 +74,18 @@ internal class MessageHandler : IMessageHandler
                 Data = data
             }));
         }
-        else if (message.StartsWith("s:", StringComparison.Ordinal) && _registerCenterService == null)
+        else if (message.StartsWith("s:ping:", StringComparison.Ordinal))
         {
-            // A service node has no registry: heartbeats are forwarded to the management node. Other registry
-            // messages are answered explicitly, and the configuration connection stays open.
-            if (_registryForwarder != null && message.StartsWith("s:ping:", StringComparison.Ordinal))
-            {
-                var heartbeat = await _registryForwarder.HeartbeatAsync(message[7..], CancellationToken.None);
-                if (heartbeat.Status == RegistryHeartbeatStatus.Received)
-                    await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
-                    {
-                        Action = ActionConst.Ping,
-                        Module = ActionModule.RegisterCenter,
-                        Data = heartbeat.ServicesVersion
-                    }));
-                // Like the management node, no answer for an instance the registry does not know.
-                else if (heartbeat.Status == RegistryHeartbeatStatus.Failed)
-                    await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
-                    {
-                        Action = ServiceNodeRegistryMiddleware.ErrorAction,
-                        Module = ActionModule.RegisterCenter,
-                        Data = RegistryForwarder.UpstreamUnavailableMessage
-                    }));
-            }
-            else
-            {
-                await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
-                {
-                    Action = ServiceNodeRegistryMiddleware.ErrorAction,
-                    Module = ActionModule.RegisterCenter,
-                    Data = ServiceNodeRegistryMiddleware.UnavailableMessage
-                }));
-            }
-        }
-        else if (message.StartsWith("s:ping:"))
-        {
-            // Update the heartbeat timestamp for register-center clients.
-            var id = message.Substring(7, message.Length - 7);
-            var heartBeatResult = await _registerCenterService.ReceiveHeartbeatAsync(id);
-            if (heartBeatResult)
-            {
-                var version = await _serviceInfoService.ServicesMD5Cache();
+            // Update the heartbeat timestamp for register-center clients. As in 1.13.4, no answer when the
+            // heartbeat is not recorded.
+            var (received, servicesVersion) = await ReceiveHeartbeatAsync(message[7..]);
+            if (received)
                 await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
                 {
                     Action = ActionConst.Ping,
                     Module = ActionModule.RegisterCenter,
-                    Data = version
+                    Data = servicesVersion
                 }));
-            }
         }
         else if (message == "loaded")
         {
@@ -133,6 +97,23 @@ internal class MessageHandler : IMessageHandler
             // Reply with 0 when the message cannot be handled.
             await SendMessage(client.Client, "0");
         }
+    }
+
+    /// <summary>
+    ///     Records the heartbeat in the registry, or on a service node, which has no registry, in the registry of the
+    ///     management node. While the management node cannot be reached the heartbeat is not recorded and the
+    ///     configuration connection stays open.
+    /// </summary>
+    private async Task<(bool Received, string ServicesVersion)> ReceiveHeartbeatAsync(string id)
+    {
+        if (_registerCenterService == null)
+        {
+            var heartbeat = await _registryForwarder.HeartbeatAsync(id, CancellationToken.None);
+            return (heartbeat.Status == RegistryHeartbeatStatus.Received, heartbeat.ServicesVersion);
+        }
+
+        if (!await _registerCenterService.ReceiveHeartbeatAsync(id)) return (false, null);
+        return (true, await _serviceInfoService.ServicesMD5Cache());
     }
 
     private async Task SendMessage(WebSocket webSocket, string message)

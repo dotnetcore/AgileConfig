@@ -151,7 +151,7 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 
 - **管理节点**：没有配置 `node:upstream` 的节点。连接数据库，提供管理界面、管理接口和服务注册中心，同时为客户端提供配置。管理界面总是开启，`adminConsole` 配置项已删除；`cluster` 配置项和节点启动时自行登记地址的功能也已删除。
 - **服务节点**：配置了 `node:upstream` 的节点，不需要任何数据库配置。它从管理节点同步配置快照，为配置客户端提供服务：WebSocket 连接 `/ws`、`GET /api/config/app/{appId}`、`GET /api/v2/applications/{appId}/environments/{env}/published-configurations`，以及 `/health/live`、`/health/ready`、`/health/status`，并转发服务注册请求（见下一条）。管理界面和其他管理接口返回 `404`。
-- **服务节点上的服务注册**：注册中心在管理节点上。服务节点把 `POST /api/registercenter`、`DELETE /api/registercenter/{id}`、`POST /api/registercenter/heartbeat`、`GET /api/registercenter/services`、`.../services/online`、`.../services/offline`、`POST /api/v2/service-instances`、`PUT /api/v2/service-instances/{id}/heartbeat` 转发给管理节点，客户端通过 WebSocket 发送的心跳也会转发。注册中心发生变化时，连接在服务节点上的客户端同样会收到重新加载服务列表的通知。管理节点不可达期间，这些请求返回 `503` 和 `Retry-After`，WebSocket 心跳收到错误响应，连接保持，配置读取不受影响。需要管理员权限的 `GET /api/v2/service-instances*`、`DELETE /api/v2/service-instances/{id}` 以及 WebSocket 上的其他服务注册消息不转发，返回 `501` 或错误响应。`node:registryForward` 设为 `false` 时，所有服务注册请求返回 `501`。
+- **服务节点上的服务注册**：注册中心在管理节点上。服务节点与 1.13.4 的每个节点一样提供完整的服务注册接口：`/api/registercenter` 和 `/api/v2/service-instances` 下的所有请求连同凭据转发给管理节点，需要管理员权限的接口由管理节点按同样的凭据校验；客户端通过 WebSocket 发送的心跳也会转发。注册中心发生变化时，连接在服务节点上的客户端同样会收到重新加载服务列表的通知。管理节点不可达期间，这些请求返回 `503` 和 `Retry-After`，WebSocket 心跳不回复（与管理节点数据库不可用时一致），连接保持，配置读取不受影响。
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -159,7 +159,6 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 | `node:token` | 空 | 管理节点与服务节点共用的同步令牌。服务节点必须配置；管理节点没有配置时不提供同步接口 |
 | `node:id` | 空 | 节点标识，显示在节点列表中。1 到 253 个 ASCII 字母、数字、`.`、`-` 或 `_`，必须以字母或数字开头和结尾，Kubernetes Pod 名、主机名都符合；首尾空白会被忽略，其他取值会导致节点启动失败。为空时首次启动自动生成，并保存在快照目录的 `node-id` 文件中 |
 | `node:snapshotMaxStaleSeconds` | `0` | 仅服务节点。快照超过该秒数没有和管理节点确认时，客户端读取和 `GET /health/ready` 返回 `503`；`0` 表示不限制 |
-| `node:registryForward` | `true` | 仅服务节点。把服务注册请求转发给管理节点；设为 `false` 时服务注册请求返回 `501` |
 
 同步过程：
 

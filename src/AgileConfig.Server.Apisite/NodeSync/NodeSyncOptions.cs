@@ -36,12 +36,6 @@ public sealed partial class NodeSyncOptions
     /// <summary>How long a service node may serve a snapshot it could not confirm; zero means no limit.</summary>
     public TimeSpan MaxStale { get; private init; }
 
-    /// <summary>
-    ///     Whether a service node forwards service registry requests of its clients to the management node
-    ///     (<c>node:registryForward</c>, default true). When false they are answered with 501.
-    /// </summary>
-    public bool RegistryForward { get; private init; }
-
     public bool IsServiceNode => Upstream != null;
 
     public Uri SnapshotUri => new(Upstream, SnapshotPath.TrimStart('/'));
@@ -114,8 +108,7 @@ public sealed partial class NodeSyncOptions
             Upstream = upstream,
             Token = token,
             SyncInterval = TimeSpan.FromSeconds(interval),
-            MaxStale = TimeSpan.FromSeconds(maxStale),
-            RegistryForward = configuration.GetValue("node:registryForward", true)
+            MaxStale = TimeSpan.FromSeconds(maxStale)
         };
     }
 }

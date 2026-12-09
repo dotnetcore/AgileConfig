@@ -30,8 +30,8 @@ public sealed record RegistryHeartbeatResult(RegistryHeartbeatStatus Status, str
 
 /// <summary>
 ///     Forwards the service registry requests of a service node's clients to the management node, which keeps the
-///     registry in its database. Registration, unregistration, heartbeats and the service lists are forwarded;
-///     managing service instances with administrator credentials stays on the management node.
+///     registry in its database. Every request of the 1.x and v2 registry APIs is forwarded with its credentials, so
+///     a service node serves the same registry API as every node of 1.13.4 did.
 /// </summary>
 public sealed class RegistryForwarder(
     NodeSyncOptions options,
@@ -60,38 +60,12 @@ public sealed class RegistryForwarder(
         "Connection", "Keep-Alive", "Transfer-Encoding", "Trailer", "Upgrade"
     };
 
-    /// <summary>
-    ///     Whether the request is one of the registry requests a service node forwards: the 1.x registry API and the
-    ///     v2 registration and heartbeat endpoints, which service instances call without administrator credentials.
-    /// </summary>
-    public static bool IsForwarded(HttpRequest request)
+    private static readonly string[] RegistryPaths = ["/api/registercenter", "/api/v2/service-instances"];
+
+    /// <summary>Whether the request belongs to the 1.x or v2 service registry API.</summary>
+    public static bool IsRegistryRequest(HttpRequest request)
     {
-        var method = request.Method;
-        if (request.Path.StartsWithSegments("/api/registercenter", StringComparison.OrdinalIgnoreCase,
-                out var rest))
-        {
-            var segments = Segments(rest);
-            if (segments.Length == 0) return HttpMethods.IsPost(method);
-            if (segments.Length == 1 && HttpMethods.IsDelete(method)) return true;
-            if (segments.Length == 1 && Is(segments[0], "heartbeat")) return HttpMethods.IsPost(method);
-            if (!Is(segments[0], "services") || !HttpMethods.IsGet(method)) return false;
-            return segments.Length == 1 ||
-                   (segments.Length == 2 && (Is(segments[1], "online") || Is(segments[1], "offline")));
-        }
-
-        if (request.Path.StartsWithSegments("/api/v2/service-instances", StringComparison.OrdinalIgnoreCase,
-                out rest))
-        {
-            var segments = Segments(rest);
-            return segments.Length switch
-            {
-                0 => HttpMethods.IsPost(method),
-                2 => Is(segments[1], "heartbeat") && HttpMethods.IsPut(method),
-                _ => false
-            };
-        }
-
-        return false;
+        return RegistryPaths.Any(x => request.Path.StartsWithSegments(x, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -145,8 +119,22 @@ public sealed class RegistryForwarder(
             foreach (var (name, values) in response.Headers.Concat(response.Content.Headers))
                 if (!SkippedResponseHeaders.Contains(name))
                     context.Response.Headers[name] = values.ToArray();
+            if (response.Headers.Location is { IsAbsoluteUri: true } location)
+                context.Response.Headers.Location = LocalLocation(request, location);
             await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
         }
+    }
+
+    /// <summary>
+    ///     A location the management node built from its own address points to the same resource on this node.
+    /// </summary>
+    private string LocalLocation(HttpRequest request, Uri location)
+    {
+        var upstream = options.Upstream.AbsoluteUri;
+        var value = location.AbsoluteUri;
+        if (!value.StartsWith(upstream, StringComparison.OrdinalIgnoreCase)) return value;
+        return $"{request.Scheme}://{request.Host.ToUriComponent()}{request.PathBase.ToUriComponent()}/" +
+               value[upstream.Length..];
     }
 
     /// <summary>
@@ -191,15 +179,5 @@ public sealed class RegistryForwarder(
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         context.Response.Headers.RetryAfter = ((int)RetryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
         await context.Response.WriteAsJsonAsync(new { message = UpstreamUnavailableMessage }, context.RequestAborted);
-    }
-
-    private static string[] Segments(PathString path)
-    {
-        return path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
-    }
-
-    private static bool Is(string segment, string value)
-    {
-        return string.Equals(segment, value, StringComparison.OrdinalIgnoreCase);
     }
 }
