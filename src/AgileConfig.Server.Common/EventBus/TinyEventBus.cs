@@ -26,10 +26,13 @@ public class TinyEventBus : ITinyEventBus
         var handlerType = typeof(T);
         var eventType = handlerType.GetInterfaces().FirstOrDefault(x => x.IsGenericType)!.GenericTypeArguments
             .FirstOrDefault();
-        if (EventHandlerMap.TryGetValue(eventType, out var handlerTypes))
-            handlerTypes.Add(handlerType);
-        else
-            EventHandlerMap.TryAdd(eventType, [handlerType]);
+        // The map is shared by every bus in the process; registering the same handler again must not run it twice.
+        var handlerTypes = EventHandlerMap.GetOrAdd(eventType, _ => []);
+        lock (handlerTypes)
+        {
+            if (!handlerTypes.Contains(handlerType)) handlerTypes.Add(handlerType);
+        }
+
         _serviceCollection.AddScoped<T>();
     }
 
@@ -45,9 +48,15 @@ public class TinyEventBus : ITinyEventBus
         _logger.LogInformation($"Event fired: {typeof(TEvent).Name}");
 
         var eventType = typeof(TEvent);
-        if (EventHandlerMap.TryGetValue(eventType, out var handlers))
+        if (EventHandlerMap.TryGetValue(eventType, out var registered))
         {
-            if (handlers.Count == 0)
+            Type[] handlers;
+            lock (registered)
+            {
+                handlers = registered.ToArray();
+            }
+
+            if (handlers.Length == 0)
             {
                 _logger.LogInformation($"Event fired: {typeof(TEvent).Name}, but no handlers.");
                 return;

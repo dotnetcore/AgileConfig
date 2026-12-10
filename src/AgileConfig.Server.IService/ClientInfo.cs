@@ -36,7 +36,8 @@ public class ClientInfos
 }
 
 /// <summary>
-///     Sends an action to the clients connected to this node.
+///     Sends an action to all configuration clients: those of the management node and, through the node channel,
+///     those of the connected service nodes.
 /// </summary>
 public interface IClientBroadcaster
 {

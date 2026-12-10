@@ -12,24 +12,31 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 namespace AgileConfig.Server.Apisite.NodeSync;
 
 /// <summary>
-///     The service registry is kept in the management node's database, which service nodes do not have. Registry
-///     requests to a service node get an explicit error instead of a plain 404.
+///     The service registry is kept in the management node's database, which service nodes do not have. A service
+///     node answers the 1.x service list reads of its clients from its copy of the list
+///     (<see cref="ServiceRegistryReplica" />), also while the management node cannot be reached, and forwards every
+///     other registry request, and the list reads until the first copy arrives, to the management node (see
+///     <see cref="RegistryForwarder" />), so its clients can use the registry like on every node of 1.13.4.
 /// </summary>
-public sealed class ServiceNodeRegistryMiddleware(RequestDelegate next)
+public sealed class ServiceNodeRegistryMiddleware(
+    RequestDelegate next,
+    RegistryForwarder forwarder,
+    ServiceRegistryReplica replica)
 {
-    /// <summary>Action of the websocket reply to an <c>s:</c> registry message on a service node.</summary>
-    public const string ErrorAction = "error";
-
-    public const string UnavailableMessage = "The service registry is only available on the management node.";
-
-    private static readonly string[] RegistryPaths = ["/api/registercenter", "/api/v2/service-instances"];
-
     public async Task InvokeAsync(HttpContext context)
     {
-        if (RegistryPaths.Any(x => context.Request.Path.StartsWithSegments(x, StringComparison.OrdinalIgnoreCase)))
+        if (RegistryForwarder.IsRegistryRequest(context.Request))
         {
-            context.Response.StatusCode = StatusCodes.Status501NotImplemented;
-            await context.Response.WriteAsJsonAsync(new { message = UnavailableMessage }, context.RequestAborted);
+            var body = replica.Current?.BodyFor(context.Request);
+            if (body != null)
+            {
+                context.Response.ContentType = "application/json; charset=utf-8";
+                context.Response.ContentLength = body.Length;
+                await context.Response.Body.WriteAsync(body, context.RequestAborted);
+                return;
+            }
+
+            await forwarder.ForwardAsync(context);
             return;
         }
 

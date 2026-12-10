@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
+using Agile.Config.Protocol;
+using AgileConfig.Server.Apisite.Controllers.api.Models;
 using AgileConfig.Server.Apisite.Websocket;
 using AgileConfig.Server.Snapshot;
 using Microsoft.Extensions.Hosting;
@@ -16,6 +20,8 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 ///     Keeps a service node's snapshot in step with the management node. Loads the saved snapshot at startup, checks
 ///     the management node every <c>node:syncIntervalSeconds</c> and also syncs as soon as the node channel reports a
 ///     new version. A failed sync keeps the snapshot already served.
+///     The copy of the service list (<see cref="ServiceRegistryReplica" />) is refreshed the same way: periodically,
+///     when the node channel connects and when the management node announces a change. It is kept in memory only.
 /// </summary>
 public sealed class NodeSyncClient(
     NodeSyncOptions options,
@@ -25,14 +31,18 @@ public sealed class NodeSyncClient(
     NodeSnapshotFileStore files,
     NodeSyncStatus status,
     NodeSnapshotSyncState syncState,
+    ServiceRegistryReplica registry,
     IWebsocketCollection clients,
     TimeProvider timeProvider,
     ILogger<NodeSyncClient> logger) : BackgroundService
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);
+    private readonly SemaphoreSlim _registryGate = new(1, 1);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly SemaphoreSlim _syncGate = new(1, 1);
     private WebSocket _channel;
+    private int _registryFailures;
+    private int _registryQueued;
 
     public string NodeId => identity.NodeId;
 
@@ -151,6 +161,7 @@ public sealed class NodeSyncClient(
             }
 
             await ReportAsync(stoppingToken);
+            await RefreshRegistryAsync(stoppingToken);
             try
             {
                 await Task.Delay(delay, timeProvider, stoppingToken);
@@ -178,6 +189,8 @@ public sealed class NodeSyncClient(
                 logger.LogInformation("Connected to the node channel of {Upstream}.", options.Upstream);
                 await ReportAsync(stoppingToken);
                 _ = HeartbeatAsync(connected.Token);
+                // Changes announced while the channel was down were missed.
+                _ = RefreshRegistryAsync(stoppingToken);
 
                 var refused = false;
                 while (true)
@@ -186,6 +199,8 @@ public sealed class NodeSyncClient(
                     if (message == null) break;
                     if (message.Type == NodeSyncMessage.SnapshotType && message.Version != store.Current?.Version)
                         _ = SyncQuietlyAsync(stoppingToken);
+                    else if (message.Type == NodeSyncMessage.RegistryType)
+                        _ = RefreshRegistryAsync(stoppingToken);
                     else if (message.Type == NodeSyncMessage.RequestType)
                         _ = RespondAsync(socket, message, stoppingToken);
                     else if (message.Type == NodeSyncMessage.RefusedType)
@@ -236,6 +251,90 @@ public sealed class NodeSyncClient(
                 break;
             }
         }
+    }
+
+    /// <summary>
+    ///     Refreshes the copy of the service list from the management node and, when it changed, tells the clients of
+    ///     this node to reload their service list. Calls made while a refresh is waiting to start are merged into it.
+    ///     A failure keeps the copy already served and is logged; returns whether the copy is current.
+    /// </summary>
+    public async Task<bool> RefreshRegistryAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _registryQueued, 1) == 1) return true;
+        try
+        {
+            await _registryGate.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            Volatile.Write(ref _registryQueued, 0);
+            return false;
+        }
+
+        try
+        {
+            // From here on a new announcement may describe a change this refresh does not see: queue another.
+            Volatile.Write(ref _registryQueued, 0);
+            await RefreshRegistryCoreAsync(cancellationToken);
+            if (Interlocked.Exchange(ref _registryFailures, 0) > 0)
+                logger.LogInformation("The service list copy is in step with the management node again.");
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception exception)
+        {
+            var failures = Interlocked.Increment(ref _registryFailures);
+            var current = registry.Current;
+            if (failures == 1)
+                logger.LogWarning(exception,
+                    "The service list could not be refreshed from {Upstream}; {Serving}.", options.Upstream,
+                    current == null
+                        ? "service list reads are forwarded to the management node"
+                        : $"serving the copy of version {current.Version}");
+            else
+                logger.LogDebug("The service list could not be refreshed from {Upstream} ({Failures} attempts): {Error}",
+                    options.Upstream, failures, exception.Message);
+            return false;
+        }
+        finally
+        {
+            _registryGate.Release();
+        }
+    }
+
+    private async Task RefreshRegistryCoreAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(RequestTimeout);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, options.RegistryUri);
+        request.Headers.Add(NodeSyncOptions.TokenHeader, options.Token);
+        var current = registry.Current;
+        if (current != null) request.Headers.IfNoneMatch.Add(new EntityTagHeaderValue($"\"{current.Version}\""));
+
+        using var response = await transport.SendAsync(request, timeout.Token);
+        if (response.StatusCode == HttpStatusCode.NotModified) return;
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException(
+                $"The management node returned HTTP {(int)response.StatusCode} for the service list.", null,
+                response.StatusCode);
+
+        var services = await response.Content.ReadFromJsonAsync<List<ApiServiceInfoVM>>(
+            ServiceRegistryList.JsonOptions, timeout.Token);
+        var list = ServiceRegistryList.From(services ?? []);
+        if (!registry.Swap(list)) return;
+
+        // After the swap, so the clients read the new list from this node.
+        clients.SendActionToAll(new WebsocketAction
+        {
+            Module = ActionModule.RegisterCenter,
+            Action = ActionConst.Reload
+        });
+        logger.LogDebug("Service list copy updated to version {Version} ({Count} services).", list.Version,
+            list.Services.Count);
     }
 
     /// <summary>

@@ -238,9 +238,24 @@ public sealed class NodeSyncHub(ILogger<NodeSyncHub> logger)
     ///     Tells every connected service node that a new snapshot version is available. A node that cannot be
     ///     reached is disconnected; it catches up through its periodic check and when it reconnects.
     /// </summary>
-    public async Task NotifyAsync(string version)
+    public Task NotifyAsync(string version)
     {
-        var message = new NodeSyncMessage { Type = NodeSyncMessage.SnapshotType, Version = version };
+        return BroadcastAsync(new NodeSyncMessage { Type = NodeSyncMessage.SnapshotType, Version = version },
+            $"snapshot {version}");
+    }
+
+    /// <summary>
+    ///     Tells every connected service node that the service list may have changed, so it refreshes its copy and
+    ///     then tells its clients to reload. A node that cannot be reached is disconnected; it refreshes its copy
+    ///     when it reconnects and with its periodic check.
+    /// </summary>
+    public Task NotifyRegistryAsync()
+    {
+        return BroadcastAsync(new NodeSyncMessage { Type = NodeSyncMessage.RegistryType }, "a service list change");
+    }
+
+    private async Task BroadcastAsync(NodeSyncMessage message, string description)
+    {
         await Task.WhenAll(_connections.Values.Select(async connection =>
         {
             try
@@ -250,8 +265,8 @@ public sealed class NodeSyncHub(ILogger<NodeSyncHub> logger)
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Service node {NodeId} ({RemoteIp}) could not be notified of snapshot {Version}.",
-                    connection.Info.NodeId, connection.Info.RemoteIp, version);
+                logger.LogWarning(exception, "Service node {NodeId} ({RemoteIp}) could not be notified of {Change}.",
+                    connection.Info.NodeId, connection.Info.RemoteIp, description);
                 connection.Socket.Abort();
             }
         }));

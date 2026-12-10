@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
+using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.Apisite.Websocket.MessageHandlers;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
@@ -94,10 +95,12 @@ public class WebsocketHandlerMiddleware
 
                 try
                 {
-                    // The registry is only registered on the management node; service nodes get null here.
+                    // The registry is only registered on the management node; service nodes get null here and
+                    // forward heartbeats with the registry forwarder instead.
                     await Handle(context, client, snapshotStore,
                         context.RequestServices.GetService<IRegisterCenterService>(),
-                        context.RequestServices.GetService<IServiceInfoService>());
+                        context.RequestServices.GetService<IServiceInfoService>(),
+                        context.RequestServices.GetService<RegistryForwarder>());
                 }
                 catch (WebSocketException)
                 {
@@ -151,15 +154,17 @@ public class WebsocketHandlerMiddleware
     /// <param name="snapshotStore">Snapshot used to answer configuration messages without the database.</param>
     /// <param name="registerCenterService">Registration center service used to process registry updates.</param>
     /// <param name="serviceInfoService">Service information service used for service center messages.</param>
+    /// <param name="registryForwarder">Forwards registry heartbeats on a service node; null on the management node.</param>
     private async Task Handle(
         HttpContext context,
         WebsocketClient socketClient,
         INodeSnapshotStore snapshotStore,
         IRegisterCenterService registerCenterService,
-        IServiceInfoService serviceInfoService)
+        IServiceInfoService serviceInfoService,
+        RegistryForwarder registryForwarder)
     {
         var messageHandlers =
-            new WebsocketMessageHandlers(snapshotStore, registerCenterService, serviceInfoService);
+            new WebsocketMessageHandlers(snapshotStore, registerCenterService, serviceInfoService, registryForwarder);
         var buffer = new byte[1024 * 2];
         var registryFailureLogged = false;
         WebSocketReceiveResult result;

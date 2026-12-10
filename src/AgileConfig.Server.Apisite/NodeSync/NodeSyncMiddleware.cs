@@ -6,8 +6,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using AgileConfig.Server.Apisite.Models.Mapping;
+using AgileConfig.Server.Data.Abstraction;
+using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
@@ -17,7 +21,8 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 /// <summary>
 ///     Management node endpoints used by service nodes:
 ///     <c>GET /nodesync/snapshot</c> downloads the current snapshot (304 when the <c>If-None-Match</c> version is
-///     current) and <c>/nodesync/ws</c> is the node channel for change notifications and node reports.
+///     current), <c>GET /nodesync/registry</c> the service list (same, with the service list version) and
+///     <c>/nodesync/ws</c> is the node channel for change notifications and node reports.
 ///     Both require the node token; without a configured token the endpoints do not exist.
 /// </summary>
 public sealed class NodeSyncMiddleware(
@@ -58,6 +63,9 @@ public sealed class NodeSyncMiddleware(
         if (context.Request.Path.Equals(NodeSyncOptions.SnapshotPath, StringComparison.OrdinalIgnoreCase) &&
             HttpMethods.IsGet(context.Request.Method))
             await SnapshotAsync(context);
+        else if (context.Request.Path.Equals(NodeSyncOptions.RegistryPath, StringComparison.OrdinalIgnoreCase) &&
+                 HttpMethods.IsGet(context.Request.Method))
+            await RegistryAsync(context);
         else if (context.Request.Path.Equals(NodeSyncOptions.ChannelPath, StringComparison.OrdinalIgnoreCase))
             await ChannelAsync(context);
         else
@@ -101,6 +109,51 @@ public sealed class NodeSyncMiddleware(
         context.Response.ContentType = "application/octet-stream";
         context.Response.ContentLength = serialized.Bytes.Length;
         await context.Response.Body.WriteAsync(serialized.Bytes, context.RequestAborted);
+    }
+
+    /// <summary>
+    ///     The service list for the copy kept by service nodes, read from the database: the body of
+    ///     <c>GET /api/registercenter/services</c> with its version as ETag (304 when <c>If-None-Match</c> matches).
+    /// </summary>
+    private async Task RegistryAsync(HttpContext context)
+    {
+        if (context.RequestServices.GetService<InitializationState>() is { IsReady: false })
+        {
+            RegistryUnavailable(context);
+            return;
+        }
+
+        ServiceRegistryList list;
+        try
+        {
+            var services = await context.RequestServices.GetRequiredService<IServiceInfoService>()
+                .GetAllServiceInfoAsync();
+            list = ServiceRegistryList.From(services.Select(x => x.ToApiServiceInfoVM()));
+        }
+        catch (DatabaseUnavailableException)
+        {
+            RegistryUnavailable(context);
+            return;
+        }
+
+        var etag = new EntityTagHeaderValue($"\"{list.Version}\"");
+        context.Response.GetTypedHeaders().ETag = etag;
+        var ifNoneMatch = context.Request.GetTypedHeaders().IfNoneMatch;
+        if (ifNoneMatch.Any(x => x.Equals(EntityTagHeaderValue.Any) || x.Compare(etag, false)))
+        {
+            context.Response.StatusCode = StatusCodes.Status304NotModified;
+            return;
+        }
+
+        context.Response.ContentType = "application/json; charset=utf-8";
+        context.Response.ContentLength = list.All.Length;
+        await context.Response.Body.WriteAsync(list.All, context.RequestAborted);
+    }
+
+    private static void RegistryUnavailable(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers.RetryAfter = ((int)RetryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
     }
 
     private async Task ChannelAsync(HttpContext context)
