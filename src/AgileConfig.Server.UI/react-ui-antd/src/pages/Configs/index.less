@@ -58,7 +58,8 @@
   flex: 1;
 }
 
-.mono {
+// Also used as column classNames, which antd puts on the header cell too; keep headers uniform.
+.mono:not(th) {
   font-size: 12.5px;
   font-family: var(--ant-font-family-code);
 
@@ -72,7 +73,7 @@
   max-width: 300px;
 }
 
-.muted {
+.muted:not(th) {
   color: var(--ant-color-text-tertiary);
 
   :global(.ant-typography) {
