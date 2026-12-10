@@ -1,4 +1,7 @@
-/** Geometry of the node topology SVG: database → management node → service nodes (no database box for sqlite). */
+/**
+ * Geometry of the node topology SVG: database → management node → service nodes → their clients (no database box
+ * for sqlite, no client column without clients).
+ */
 
 export type Box = { x: number; y: number; width: number; height: number };
 
@@ -16,6 +19,9 @@ export type TopologyLayout = {
   /** One box per serving node (the management node first, then the service nodes), or one placeholder without any. */
   services: Box[];
   serviceLinks: string[];
+  /** Client boxes beside each serving node, in the order of `services`; empty lists without a client column. */
+  clients: Box[][];
+  clientLinks: string[][];
 };
 
 /** Narrowest canvas; a narrower container scales the whole drawing down. */
@@ -37,27 +43,44 @@ const BEND = 44;
 const REGULAR = { height: 64, gap: 36 };
 const COMPACT = { height: 44, gap: 12 };
 const PADDING = 18;
+const CLIENT = { width: 168, height: 40, gap: 8 };
+const CLIENT_GAP = 56;
+/** Width the client column adds to the minimum and maximum canvas width. */
+export const TOPOLOGY_CLIENT_COLUMN = CLIENT_GAP + CLIENT.width;
 
 export type TopologyOptions = {
   /** False when the database is embedded in the management node (sqlite): no database box or link. */
   database?: boolean;
+  /** Number of client boxes beside each serving node; any box adds a client column on the right. */
+  clients?: number[];
 };
 
 const fmt = (value: number) => String(Math.round(value * 10) / 10);
 
 /** Canvas width for a container `available` pixels wide: 1:1 between the minimum and maximum width. */
-export function topologyWidth(available?: number): number {
-  if (!available || !Number.isFinite(available)) return TOPOLOGY_WIDTH;
-  return Math.min(TOPOLOGY_MAX_WIDTH, Math.max(TOPOLOGY_WIDTH, Math.floor(available)));
+export function topologyWidth(
+  available?: number,
+  min: number = TOPOLOGY_WIDTH,
+  max: number = TOPOLOGY_MAX_WIDTH,
+): number {
+  if (!available || !Number.isFinite(available)) return min;
+  return Math.min(max, Math.max(min, Math.floor(available)));
 }
 
-/** Path from the management node's right edge `from` to a service box at `to` centered at `serviceY`. */
-export function serviceLinkPath(centerY: number, serviceY: number, from: number, to: number): string {
+/** Path from a box's right edge `from` at `centerY` to the left edge `to` of a box centered at `serviceY`. */
+export function serviceLinkPath(
+  centerY: number,
+  serviceY: number,
+  from: number,
+  to: number,
+): string {
   if (Math.abs(serviceY - centerY) < 0.5) {
     return `M${fmt(from)} ${fmt(centerY)} L${fmt(to)} ${fmt(serviceY)}`;
   }
   const bend = (BEND * (to - from)) / SERVICE_GAP;
-  return `M${fmt(from)} ${fmt(centerY)} C ${fmt(from + bend)} ${fmt(centerY)}, ${fmt(to - bend)} ${fmt(serviceY)}, ${fmt(to)} ${fmt(serviceY)}`;
+  return `M${fmt(from)} ${fmt(centerY)} C ${fmt(from + bend)} ${fmt(centerY)}, ${fmt(
+    to - bend,
+  )} ${fmt(serviceY)}, ${fmt(to)} ${fmt(serviceY)}`;
 }
 
 /**
@@ -67,32 +90,74 @@ export function serviceLinkPath(centerY: number, serviceY: number, from: number,
  * Boxes keep a fixed size so the drawing can be shown 1:1 next to the page text; a wider `width` (clamped by
  * `topologyWidth`) only lengthens the links. Without a database box the management node takes its place at the
  * left edge and the service links span the rest of the width.
+ *
+ * With `clients`, each serving node gets a stack of client boxes in a column on the right; a node whose stack is
+ * taller than its box takes the height of the stack, with its box centered against it.
  */
 export function layoutTopology(
   serviceCount: number,
   width: number = TOPOLOGY_WIDTH,
-  { database = true }: TopologyOptions = {},
+  { database = true, clients = [] }: TopologyOptions = {},
 ): TopologyLayout {
-  const canvasWidth = topologyWidth(width);
-  const extra = canvasWidth - TOPOLOGY_WIDTH;
-  const dbGap = DB_GAP + (extra * DB_GAP) / (DB_GAP + SERVICE_GAP);
+  const count = Math.max(1, Math.floor(serviceCount));
+  const clientCounts = Array.from({ length: count }, (_, index) =>
+    serviceCount >= 1 ? Math.max(0, Math.floor(clients[index] ?? 0)) : 0,
+  );
+  const hasClients = clientCounts.some((value) => value > 0);
+  const column = hasClients ? TOPOLOGY_CLIENT_COLUMN : 0;
+  const canvasWidth = topologyWidth(width, TOPOLOGY_WIDTH + column, TOPOLOGY_MAX_WIDTH + column);
+  const extra = canvasWidth - TOPOLOGY_WIDTH - column;
+  const share = DB_GAP + SERVICE_GAP + (hasClients ? CLIENT_GAP : 0);
+  const dbGap = DB_GAP + (extra * DB_GAP) / share;
+  const clientGap = CLIENT_GAP + (extra * CLIENT_GAP) / share;
   const managementX = database ? DB.x + DB.width + dbGap : DB.x;
   const managementRight = managementX + MANAGEMENT.width;
-  const serviceX = canvasWidth - DB.x - SERVICE.width;
-  const count = Math.max(1, Math.floor(serviceCount));
+  const clientX = canvasWidth - DB.x - CLIENT.width;
+  const serviceX = hasClients
+    ? clientX - clientGap - SERVICE.width
+    : canvasWidth - DB.x - SERVICE.width;
   const compact = serviceCount > TOPOLOGY_COMPACT_AFTER;
   const { height: boxHeight, gap } = compact ? COMPACT : REGULAR;
-  const columnHeight = count * boxHeight + (count - 1) * gap;
+  const stackHeights = clientCounts.map((value) =>
+    value > 0 ? value * CLIENT.height + (value - 1) * CLIENT.gap : 0,
+  );
+  const groupHeights = stackHeights.map((value) => Math.max(boxHeight, value));
+  const columnHeight = groupHeights.reduce((sum, value) => sum + value, 0) + (count - 1) * gap;
   const height = Math.max(TOPOLOGY_MIN_HEIGHT, columnHeight + PADDING * 2);
   const centerY = height / 2;
-  const top = (height - columnHeight) / 2;
 
-  const services = Array.from({ length: count }, (_, index) => ({
-    x: serviceX,
-    y: top + index * (boxHeight + gap),
-    width: SERVICE.width,
-    height: boxHeight,
-  }));
+  const services: Box[] = [];
+  const clientBoxes: Box[][] = [];
+  const clientLinks: string[][] = [];
+  let groupTop = (height - columnHeight) / 2;
+  groupHeights.forEach((groupHeight, index) => {
+    const box = {
+      x: serviceX,
+      y: groupTop + (groupHeight - boxHeight) / 2,
+      width: SERVICE.width,
+      height: boxHeight,
+    };
+    const stackTop = groupTop + (groupHeight - stackHeights[index]) / 2;
+    const stack = Array.from({ length: clientCounts[index] }, (_, slot) => ({
+      x: clientX,
+      y: stackTop + slot * (CLIENT.height + CLIENT.gap),
+      width: CLIENT.width,
+      height: CLIENT.height,
+    }));
+    services.push(box);
+    clientBoxes.push(stack);
+    clientLinks.push(
+      stack.map((client) =>
+        serviceLinkPath(
+          box.y + boxHeight / 2,
+          client.y + CLIENT.height / 2,
+          serviceX + SERVICE.width,
+          clientX,
+        ),
+      ),
+    );
+    groupTop += groupHeight + gap;
+  });
 
   return {
     width: canvasWidth,
@@ -110,7 +175,11 @@ export function layoutTopology(
       height: MANAGEMENT.height,
     },
     services,
-    serviceLinks: services.map((box) => serviceLinkPath(centerY, box.y + box.height / 2, managementRight, serviceX)),
+    serviceLinks: services.map((box) =>
+      serviceLinkPath(centerY, box.y + box.height / 2, managementRight, serviceX),
+    ),
+    clients: clientBoxes,
+    clientLinks,
   };
 }
 

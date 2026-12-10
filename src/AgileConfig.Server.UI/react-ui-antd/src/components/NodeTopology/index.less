@@ -11,6 +11,13 @@
   display: block;
   width: 100%;
   height: auto;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.dragging {
+  cursor: grabbing;
 }
 
 .box {
@@ -110,11 +117,11 @@
 
 /* Animated overlay on live links (synced, behind, healthy database), as in the mockup. */
 .flow {
+  animation: topology-flow 1.4s linear infinite;
   fill: none;
   stroke: var(--ant-color-success);
   stroke-width: 1.6;
   stroke-dasharray: 3 7;
-  animation: topology-flow 1.4s linear infinite;
 }
 
 .flowWarning {
@@ -144,6 +151,28 @@
 
 .placeholderLink {
   stroke-dasharray: 2 4;
+}
+
+/* Configuration clients connected to a serving node. */
+.clientLink {
+  stroke: var(--ant-color-primary);
+  stroke-opacity: 0.3;
+  stroke-width: 1.2;
+}
+
+.client {
+  stroke: var(--ant-color-border-secondary);
+}
+
+.clientTitle {
+  font: 600 12px var(--ant-font-family-code);
+  fill: var(--ant-color-text);
+}
+
+.clientSub {
+  font-size: 11px;
+  font-family: var(--ant-font-family);
+  fill: var(--ant-color-text-tertiary);
 }
 
 .db-ok {
@@ -226,4 +255,14 @@
 
 .legend .note {
   margin-left: auto;
+}
+
+.legend .zoom {
+  gap: 2px;
+}
+
+.zoomValue {
+  justify-content: center;
+  min-width: 40px;
+  font-variant-numeric: tabular-nums;
 }

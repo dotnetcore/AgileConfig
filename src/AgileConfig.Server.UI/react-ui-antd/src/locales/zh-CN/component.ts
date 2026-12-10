@@ -28,4 +28,10 @@ export default {
   'component.nodeTopology.sync': '快照同步',
   'component.nodeTopology.noServiceNodes': '暂无服务节点',
   'component.nodeTopology.transport': 'WebSocket 通知 + HTTP 拉取快照',
+  'component.nodeTopology.moreClients': '+{count} 更多',
+  'component.nodeTopology.clientCount': '{count} 个客户端',
+  'component.nodeTopology.zoomIn': '放大',
+  'component.nodeTopology.zoomOut': '缩小',
+  'component.nodeTopology.zoomReset': '重置缩放',
+  'component.nodeTopology.zoomHint': 'Ctrl/⌘ + 滚轮缩放，拖拽平移',
 };
