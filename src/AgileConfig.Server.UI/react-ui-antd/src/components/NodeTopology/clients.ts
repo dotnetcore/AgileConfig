@@ -14,27 +14,36 @@ export type NodeClients = {
   total: number;
 };
 
-/** Most clients drawn beside one node; the rest are summed up in one "+N" box. */
+/** Clients drawn beside one node by default; the rest are summed up in one "+N" box. */
 export const TOPOLOGY_CLIENTS_PER_NODE = 3;
+
+/** Extra clients drawn each time the "+N" box of a node is clicked. */
+export const TOPOLOGY_CLIENTS_EXPAND_STEP = 10;
 
 export type ClientSlots = {
   shown: TopologyClient[];
   /** Clients not drawn; with nothing shown (clients not loaded) this is the node's whole client count. */
   more: number;
+  /** All clients of an expanded node are drawn: the last box collapses it back to the default. */
+  collapsible: boolean;
 };
 
-/** Clients drawn beside a node; falls back to the node's reported client count while its clients aren't loaded. */
+/**
+ * Clients drawn beside a node, at most `limit` (raised by expanding the node); falls back to the node's reported
+ * client count while its clients aren't loaded.
+ */
 export function getClientSlots(
   clientCount: number | undefined,
   loaded?: NodeClients,
-  max: number = TOPOLOGY_CLIENTS_PER_NODE,
+  limit: number = TOPOLOGY_CLIENTS_PER_NODE,
 ): ClientSlots {
-  const shown = (loaded?.items ?? []).slice(0, max);
+  const shown = (loaded?.items ?? []).slice(0, limit);
   const total = Math.max(loaded ? loaded.total : clientCount ?? 0, shown.length);
-  return { shown, more: total - shown.length };
+  const more = total - shown.length;
+  return { shown, more, collapsible: more === 0 && shown.length > TOPOLOGY_CLIENTS_PER_NODE };
 }
 
-/** Number of boxes the slots take: one per shown client, plus one for the rest. */
+/** Number of boxes the slots take: one per shown client, plus one for the "+N" or collapse box. */
 export function countClientBoxes(slots: ClientSlots): number {
-  return slots.shown.length + (slots.more > 0 ? 1 : 0);
+  return slots.shown.length + (slots.more > 0 || slots.collapsible ? 1 : 0);
 }

@@ -175,6 +175,23 @@
   fill: var(--ant-color-text-tertiary);
 }
 
+/* Clickable "+N" / collapse box beside a node's clients. */
+.action {
+  outline: none;
+  cursor: pointer;
+}
+
+.action:hover rect,
+.action:focus-visible rect {
+  fill: var(--ant-color-primary-bg);
+  stroke: var(--ant-color-primary);
+}
+
+.action:hover text,
+.action:focus-visible text {
+  fill: var(--ant-color-primary);
+}
+
 .db-ok {
   stroke: var(--ant-color-primary);
   stroke-opacity: 0.35;
