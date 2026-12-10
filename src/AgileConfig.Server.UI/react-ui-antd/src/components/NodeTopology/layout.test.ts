@@ -1,6 +1,7 @@
 import {
   layoutTopology,
   pillWidth,
+  TOPOLOGY_CLIENT_COLUMN,
   TOPOLOGY_MAX_WIDTH,
   TOPOLOGY_MIN_HEIGHT,
   TOPOLOGY_WIDTH,
@@ -141,6 +142,50 @@ describe('layoutTopology without a database box (sqlite)', () => {
     expect(capped.compact).toBe(true);
     expect(capped.services[0].x + capped.services[0].width).toBe(TOPOLOGY_MAX_WIDTH - 16);
     expect(capped.serviceLinks.every((link) => link.startsWith('M236 '))).toBe(true);
+  });
+});
+
+describe('layoutTopology with clients', () => {
+  it('keeps the layout without a client column when no node has a client box', () => {
+    const { clients, clientLinks, ...layout } = layoutTopology(3, 1100, { clients: [0, 0, 0] });
+    const { clients: _c, clientLinks: _l, ...plain } = layoutTopology(3, 1100);
+    expect(layout).toEqual(plain);
+    expect(clients).toEqual([[], [], []]);
+    expect(clientLinks).toEqual([[], [], []]);
+  });
+
+  it('adds a client column on the right and stacks client boxes beside their node', () => {
+    const layout = layoutTopology(2, TOPOLOGY_WIDTH, { clients: [4, 0] });
+    expect(layout.width).toBe(TOPOLOGY_WIDTH + TOPOLOGY_CLIENT_COLUMN);
+    // The node with four client boxes takes the height of the stack and is centered against it.
+    expect(layout.height).toBe(18 + 184 + 36 + 64 + 18);
+    expect(layout.services.map((box) => ({ x: box.x, y: box.y }))).toEqual([
+      { x: 546, y: 78 },
+      { x: 546, y: 238 },
+    ]);
+    expect(layout.clients[0].map((box) => box.y)).toEqual([18, 66, 114, 162]);
+    expect(
+      layout.clients[0].every((box) => box.x === 820 && box.x + box.width === layout.width - 16),
+    ).toBe(true);
+    expect(layout.clients[1]).toEqual([]);
+    expect(layout.clientLinks[0][0]).toBe('M764 110 C 791.4 110, 792.6 38, 820 38');
+    expect(layout.clientLinks[1]).toEqual([]);
+  });
+
+  it('widens the canvas bounds by the client column', () => {
+    expect(layoutTopology(1, 3000, { clients: [1] }).width).toBe(
+      TOPOLOGY_MAX_WIDTH + TOPOLOGY_CLIENT_COLUMN,
+    );
+    const wide = layoutTopology(1, 1200, { clients: [1], database: false });
+    expect(wide.width).toBe(1200);
+    expect(wide.management.x).toBe(16);
+    expect(wide.services[0].x + wide.services[0].width).toBeLessThan(wide.clients[0][0].x);
+  });
+
+  it('ignores clients without serving nodes', () => {
+    const layout = layoutTopology(0, TOPOLOGY_WIDTH, { clients: [3] });
+    expect(layout.width).toBe(TOPOLOGY_WIDTH);
+    expect(layout.clients).toEqual([[]]);
   });
 });
 

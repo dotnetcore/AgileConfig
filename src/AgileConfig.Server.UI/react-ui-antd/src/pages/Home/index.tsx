@@ -2,15 +2,17 @@ import { getDbChipState } from '@/components/DatabaseStatusBanner/notice';
 import useNodeStatus from '@/components/DatabaseStatusBanner/useNodeStatus';
 import KpiCard from '@/components/KpiCard';
 import NodeTopology from '@/components/NodeTopology';
+import type { NodeClients } from '@/components/NodeTopology/clients';
+import { TOPOLOGY_CLIENTS_PER_NODE } from '@/components/NodeTopology/clients';
 import type { NodeItem } from '@/pages/Nodes/data';
 import { getUserInfo } from '@/utils/authority';
 import { summarizeNodes } from '@/utils/nodeSync';
 import { getDbProvider, getEnvList } from '@/utils/system';
 import {
+  ApiOutlined,
   AppstoreOutlined,
   CloudOutlined,
   DatabaseOutlined,
-  ApiOutlined,
   ReloadOutlined,
   RightOutlined,
   TableOutlined,
@@ -24,14 +26,38 @@ import RecentPublishes from './comps/recentPublishes';
 import SnapshotCard from './comps/snapshotCard';
 import { getGreetingId } from './greeting';
 import styles from './index.less';
-import { queryAppcount, queryConfigcount, queryServerNodeStatus, queryServiceCount } from './service';
+import {
+  queryAppcount,
+  queryConfigcount,
+  queryNodeClients,
+  queryServerNodeStatus,
+  queryServiceCount,
+} from './service';
 
 const POLL_INTERVAL = 5000;
+
+/** First clients of every node with clients, for the topology; a node whose request fails is left out. */
+async function loadNodeClients(nodes: NodeItem[]): Promise<Record<string, NodeClients>> {
+  const entries = await Promise.all(
+    nodes.map(async (node): Promise<[string, NodeClients] | undefined> => {
+      if (!node.online || !node.clientCount) return [node.id, { items: [], total: 0 }];
+      try {
+        const result = await queryNodeClients(node.id, TOPOLOGY_CLIENTS_PER_NODE);
+        if (!result?.success) return undefined;
+        return [node.id, { items: result.data ?? [], total: result.total ?? 0 }];
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  return Object.fromEntries(entries.filter((entry): entry is [string, NodeClients] => !!entry));
+}
 
 const Home: React.FC = () => {
   const { formatMessage } = useIntl();
   const { loaded, status } = useNodeStatus();
   const [nodes, setNodes] = useState<NodeItem[]>([]);
+  const [nodeClients, setNodeClients] = useState<Record<string, NodeClients>>();
   const [appCount, setAppCount] = useState<number>();
   const [configCount, setConfigCount] = useState<number>();
   const [services, setServices] = useState<{ serviceCount: number; serviceOnCount: number }>();
@@ -40,7 +66,10 @@ const Home: React.FC = () => {
   const loadLive = useCallback(
     () =>
       Promise.all([
-        queryServerNodeStatus().then((list: NodeItem[]) => setNodes(list ?? [])),
+        queryServerNodeStatus().then(async (list: NodeItem[]) => {
+          setNodes(list ?? []);
+          setNodeClients(await loadNodeClients(list ?? []));
+        }),
         queryServiceCount().then((x) => x && setServices(x)),
       ]),
     [],
@@ -165,7 +194,13 @@ const Home: React.FC = () => {
               </div>
             </header>
             <div className={`${styles.cardBody} ${styles.topologyBody}`}>
-              <NodeTopology nodes={nodes} dbTone={dbTone} dbLabel={dbLabel} embeddedDb={embeddedDb} />
+              <NodeTopology
+                nodes={nodes}
+                dbTone={dbTone}
+                dbLabel={dbLabel}
+                embeddedDb={embeddedDb}
+                clients={nodeClients}
+              />
             </div>
           </section>
           <SnapshotCard
@@ -177,11 +212,9 @@ const Home: React.FC = () => {
         </div>
 
         <div className={styles.g21}>
-
           <RecentPublishes />
 
           <LatestVisitApps />
-
         </div>
       </div>
     </PageContainer>

@@ -28,4 +28,10 @@ export default {
   'component.nodeTopology.sync': 'Snapshot sync',
   'component.nodeTopology.noServiceNodes': 'No service nodes',
   'component.nodeTopology.transport': 'WebSocket notify + HTTP snapshot pull',
+  'component.nodeTopology.moreClients': '+{count} more',
+  'component.nodeTopology.clientCount': '{count, plural, one {# client} other {# clients}}',
+  'component.nodeTopology.zoomIn': 'Zoom in',
+  'component.nodeTopology.zoomOut': 'Zoom out',
+  'component.nodeTopology.zoomReset': 'Reset zoom',
+  'component.nodeTopology.zoomHint': 'Ctrl/⌘ + wheel to zoom, drag to pan',
 };
