@@ -30,6 +30,8 @@ export default {
   'component.nodeTopology.transport': 'WebSocket notify + HTTP snapshot pull',
   'component.nodeTopology.moreClients': '+{count} more',
   'component.nodeTopology.clientCount': '{count, plural, one {# client} other {# clients}}',
+  'component.nodeTopology.showMoreClients': 'Click to show more clients',
+  'component.nodeTopology.collapseClients': 'Show less',
   'component.nodeTopology.zoomIn': 'Zoom in',
   'component.nodeTopology.zoomOut': 'Zoom out',
   'component.nodeTopology.zoomReset': 'Reset zoom',

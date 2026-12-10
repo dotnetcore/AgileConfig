@@ -30,6 +30,8 @@ export default {
   'component.nodeTopology.transport': 'WebSocket 通知 + HTTP 拉取快照',
   'component.nodeTopology.moreClients': '+{count} 更多',
   'component.nodeTopology.clientCount': '{count} 个客户端',
+  'component.nodeTopology.showMoreClients': '点击显示更多客户端',
+  'component.nodeTopology.collapseClients': '收起',
   'component.nodeTopology.zoomIn': '放大',
   'component.nodeTopology.zoomOut': '缩小',
   'component.nodeTopology.zoomReset': '重置缩放',

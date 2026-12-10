@@ -23,6 +23,12 @@ export type NodeTopologyProps = {
   embeddedDb?: string;
   /** First clients of each node, by node id; nodes without an entry fall back to their client count. */
   clients?: Record<string, NodeClients>;
+  /** Clients drawn per node, by node id, for nodes expanded past the default. */
+  clientLimits?: Record<string, number>;
+  /** "+N" box of a node clicked: draw more of its clients. */
+  onExpandClients?: (nodeId: string) => void;
+  /** Collapse box of an expanded node clicked: back to the default number of clients. */
+  onCollapseClients?: (nodeId: string) => void;
 };
 
 const dotClass: Record<NodeSyncState, string> = {
@@ -114,6 +120,8 @@ function useZoomPan(viewWidth: number) {
   const handlers = {
     onPointerDown: (event: React.PointerEvent<SVGSVGElement>) => {
       if (event.button !== 0) return;
+      // Capturing the pointer would retarget the click away from clickable boxes.
+      if ((event.target as Element).closest?.('[data-topology-action]')) return;
       drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
       event.currentTarget.setPointerCapture?.(event.pointerId);
       setDragging(true);
@@ -146,12 +154,17 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({
   dbLabel,
   embeddedDb,
   clients,
+  clientLimits,
+  onExpandClients,
+  onCollapseClients,
 }) => {
   const { formatMessage } = useIntl();
   const [wrapRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const management = getManagementNode(nodes);
   const items = getServingNodes(nodes);
-  const slots = items.map((node) => getClientSlots(node.clientCount, clients?.[node.id]));
+  const slots = items.map((node) =>
+    getClientSlots(node.clientCount, clients?.[node.id], clientLimits?.[node.id]),
+  );
   // Drawn 1:1 up to the maximum canvas width (then centered); narrower containers scale it down.
   const layout = layoutTopology(items.length, containerWidth, {
     database: !embeddedDb,
@@ -378,14 +391,38 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({
             })}
 
             {items.map((node, index) => {
-              const { shown, more } = slots[index];
+              const { shown, more, collapsible } = slots[index];
               const boxes = layout.clients[index];
               const links = layout.clientLinks[index];
-              const moreBox = more > 0 ? boxes[shown.length] : undefined;
+              const actionBox = more > 0 || collapsible ? boxes[shown.length] : undefined;
+              const expand = more > 0;
+              const onAction = expand ? onExpandClients : onCollapseClients;
+              const actionLabel = expand
+                ? formatMessage(
+                    {
+                      id: shown.length
+                        ? 'component.nodeTopology.moreClients'
+                        : 'component.nodeTopology.clientCount',
+                    },
+                    { count: more },
+                  )
+                : formatMessage({ id: 'component.nodeTopology.collapseClients' });
+              // The collapse box isn't a client: no link to it.
+              const clientLinks = collapsible ? links.slice(0, shown.length) : links;
+              const live = getNodeSyncState(node, managementVersion) !== 'offline';
               return (
                 <g key={`clients-${node.id}`} data-testid="topology-clients" data-node={node.id}>
-                  {links.map((link) => (
-                    <path key={link} className={`${styles.link} ${styles.clientLink}`} d={link} />
+                  {clientLinks.map((link) => (
+                    <React.Fragment key={link}>
+                      <path className={`${styles.link} ${styles.clientLink}`} d={link} />
+                      {live && (
+                        <path
+                          className={`${styles.flow} ${styles.flowPrimary}`}
+                          d={link}
+                          data-testid="topology-client-flow"
+                        />
+                      )}
+                    </React.Fragment>
                   ))}
                   {shown.map((client, slot) => {
                     const box = boxes[slot];
@@ -414,30 +451,44 @@ const NodeTopology: React.FC<NodeTopologyProps> = ({
                       </g>
                     );
                   })}
-                  {moreBox && (
-                    <g data-testid="topology-client-more">
+                  {actionBox && (
+                    <g
+                      data-testid={expand ? 'topology-client-more' : 'topology-client-collapse'}
+                      data-topology-action
+                      className={onAction ? styles.action : undefined}
+                      role={onAction ? 'button' : undefined}
+                      tabIndex={onAction ? 0 : undefined}
+                      aria-label={actionLabel}
+                      onClick={onAction && (() => onAction(node.id))}
+                      onKeyDown={
+                        onAction &&
+                        ((event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return;
+                          event.preventDefault();
+                          onAction(node.id);
+                        })
+                      }
+                    >
+                      {onAction && expand && (
+                        <title>
+                          {formatMessage({ id: 'component.nodeTopology.showMoreClients' })}
+                        </title>
+                      )}
                       <rect
                         className={`${styles.box} ${styles.placeholder}`}
-                        x={moreBox.x}
-                        y={moreBox.y}
-                        width={moreBox.width}
-                        height={moreBox.height}
+                        x={actionBox.x}
+                        y={actionBox.y}
+                        width={actionBox.width}
+                        height={actionBox.height}
                         rx={8}
                       />
                       <text
                         className={styles.sub}
-                        x={moreBox.x + moreBox.width / 2}
-                        y={moreBox.y + moreBox.height / 2 + 4}
+                        x={actionBox.x + actionBox.width / 2}
+                        y={actionBox.y + actionBox.height / 2 + 4}
                         textAnchor="middle"
                       >
-                        {formatMessage(
-                          {
-                            id: shown.length
-                              ? 'component.nodeTopology.moreClients'
-                              : 'component.nodeTopology.clientCount',
-                          },
-                          { count: more },
-                        )}
+                        {actionLabel}
                       </text>
                     </g>
                   )}
