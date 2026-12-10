@@ -29,7 +29,7 @@ Pin the image to a release instead of `latest` by changing `newTag` in `kustomiz
 
 - Console and management API: Service `agileconfig-management`, path `/ui`. Expose it with an Ingress or `kubectl -n agileconfig port-forward svc/agileconfig-management 5000:5000`.
 - Configuration clients: Service `agileconfig-node`. Clients can also list both Services in their `nodes` setting; the management node serves clients too.
-- The service registry runs on the management node. Service nodes serve the same registry API as every node of 1.13.4 by forwarding it to the management node (`503` while it cannot be reached), so registry clients can use the `agileconfig-node` Service like configuration clients.
+- The service registry runs on the management node. Service nodes serve the same registry API as every node of 1.13.4: 1.x service-list reads are answered from an in-memory copy (also while the management node cannot be reached), the other requests are forwarded to the management node (`503` while it cannot be reached), so registry clients can use the `agileconfig-node` Service like configuration clients.
 
 ## Node token
 

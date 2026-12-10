@@ -40,7 +40,7 @@
 | 存储 | 内存 + 磁盘（gzip、带文件头和校验），保留当前版和上一版。 |
 | 加密 | 第一版不加密，文件头已预留 `encryption` 字段。快照目录包含明文配置，文件权限由运维负责。 |
 | 管理节点也读快照 | 管理节点和服务节点走同一套读取逻辑，进程内直接交接快照，不连接自己。 |
-| 注册中心 | 只在管理节点运行（要写数据库）。服务节点与 1.13.4 的每个节点一样提供完整的注册中心接口：全部转发给管理节点；管理节点把注册中心变化推送给服务节点上的客户端。 |
+| 注册中心 | 只在管理节点运行（要写数据库）。服务节点与 1.13.4 的每个节点一样提供完整的注册中心接口：1.x 服务列表查询由内存中的只读副本回答，其余请求转发给管理节点；注册中心变化时管理节点通知服务节点更新副本，服务节点再通知自己的客户端。 |
 | 老客户端 | 继续支持 1.7.6 及以下（快照加载时计算旧的 MD5 版本号）。 |
 
 不做的事：数据库不可用时仍能发布；多个管理节点 / 管理节点高可用；服务节点之间互相同步；用户密码和应用密钥改存哈希。
@@ -132,11 +132,12 @@ flowchart LR
 
 ### 6.1 端点（管理节点，`NodeSyncMiddleware`）
 
-两个端点都要求请求头 `X-AgileConfig-Node-Token`，用 SHA-256 后固定时间比较；错误返回 401。它位于 `DatabaseAvailabilityMiddleware` 之前，所以数据库故障时服务节点仍能同步。
+这些端点都要求请求头 `X-AgileConfig-Node-Token`，用 SHA-256 后固定时间比较；错误返回 401。它位于 `DatabaseAvailabilityMiddleware` 之前，所以数据库故障时服务节点仍能同步。
 
 | 端点 | 作用 |
 |---|---|
 | `GET /nodesync/snapshot` | 返回序列化后的当前快照，`ETag` = 版本；`If-None-Match` 命中返回 304；还没有快照返回 503。序列化结果按版本缓存。 |
+| `GET /nodesync/registry` | 返回服务列表（与 `GET /api/registercenter/services` 相同的 JSON），`ETag` = 服务列表版本（与心跳回复、客户端 SDK 计算的 MD5 相同）；`If-None-Match` 命中返回 304；数据库初始化中或不可用返回 503。每次请求读一次数据库，不缓存。 |
 | `GET /nodesync/ws` | 节点通道（WebSocket）。连上后先推一次当前版本。 |
 
 ### 6.2 节点通道消息（`NodeSyncMessage`，单条上限 64KB）
@@ -144,6 +145,7 @@ flowchart LR
 | 类型 | 方向 | 用途 |
 |---|---|---|
 | `snapshot` | 管理 → 服务 | 快照版本已变化，服务节点立即同步。 |
+| `registry` | 管理 → 服务 | 注册中心已变化，服务节点立即拉取服务列表副本。 |
 | `report` | 服务 → 管理 | 心跳（30 秒）与上报：节点 id、`InstanceId`、快照版本、客户端数量等。 |
 | `refused` | 管理 → 服务 | 拒绝该连接（节点 id 冲突），两端都记错误日志。 |
 | `request` / `response` | 管理 ⇄ 服务 | 管理节点向服务节点发起的请求：`clients`（分页列出客户端，`After`/`Next`）和 `action`（对单个客户端、某应用/环境的客户端或全部客户端发 Reload / 下线等）。 |
@@ -160,6 +162,7 @@ flowchart LR
 2. 两个并行循环：
    - 轮询：每 `node:syncIntervalSeconds` 用 `If-None-Match` 请求快照；304 视为“已确认”。失败按退避重试，**始终保留已在提供的快照**。
    - 通道：连接 `/nodesync/ws`，收到 `snapshot` 就立即同步，处理 `request`，定期 `report`；断开后退避重连。
+   - 服务列表副本（`ServiceRegistryReplica`）：连上通道、收到 `registry` 以及每次轮询时，用 `If-None-Match` 请求 `/nodesync/registry`；只保存在内存，失败时保留旧副本。版本变化时先替换副本，再通知本节点客户端重新加载服务列表。
 3. 新快照：反序列化校验 → **先写盘**（写不了盘的节点重启会丢快照）→ `Swap` → 给受影响客户端发 Reload → 上报。
 4. `401` / `404` 给出明确的错误信息（令牌错误 / 管理节点没配令牌）。
 
@@ -189,7 +192,7 @@ flowchart LR
 | 客户端读取（`/ws`、`GET api/config/app/{id}`、v2 published-configurations） | 只看快照：没有快照或已过期返回 503，不等数据库。 |
 | 其他请求（管理节点） | 数据库初始化中返回 503；执行中抛 `DatabaseUnavailableException`（熔断打开）也转成 503 + `Retry-After`。 |
 
-服务节点上 `ServiceNodeRegistryMiddleware` 把 `/api/registercenter`、`/api/v2/service-instances` 下的所有请求（与 1.13.4 每个节点提供的注册中心接口一致，包括 v2 需要管理员的 GET / DELETE）交给 `RegistryForwarder`，经 `INodeSyncTransport` 原样转发到管理节点（保留 `Authorization` 由管理节点鉴权，去掉逐跳头和节点令牌，追加 `X-Forwarded-For`，10 秒超时；管理节点按自己地址生成的 `Location` 改写为本节点地址），管理节点不可达时返回 503 + `Retry-After: 2`。WebSocket 的 `s:ping:{id}` 心跳由 `MessageHandler` 经 `RegistryForwarder.HeartbeatAsync` 转发，成功时回服务列表版本；实例不存在或管理节点不可达时不回（与 1.13.4 以及管理节点数据库不可用时一致），连接保持；其他无法处理的消息与 1.13.4 一样回 `0`。管理节点的 `IClientBroadcaster` 是 `NodeClientBroadcaster`：除本节点客户端外，还经 `NodeSyncHub.RequestAsync` 发 `action` 请求，让各服务节点通知自己的客户端重新加载服务列表。`ServiceNodeControllerFeatureProvider` 移除其他控制器，其余路由 404。
+服务节点上 `ServiceNodeRegistryMiddleware` 把 `/api/registercenter`、`/api/v2/service-instances` 下的所有请求（与 1.13.4 每个节点提供的注册中心接口一致，包括 v2 需要管理员的 GET / DELETE）交给 `RegistryForwarder`，经 `INodeSyncTransport` 原样转发到管理节点（保留 `Authorization` 由管理节点鉴权，去掉逐跳头和节点令牌，追加 `X-Forwarded-For`，10 秒超时；管理节点按自己地址生成的 `Location` 改写为本节点地址），管理节点不可达时返回 503 + `Retry-After: 2`。例外是 1.x 服务列表查询（`GET /api/registercenter/services`、`/services/online`、`/services/offline`）：拿到第一份副本后由 `ServiceRegistryReplica` 直接回答，内容与管理节点相同，管理节点不可达时也能回答（副本不设过期时间）；拿到副本之前仍转发。WebSocket 的 `s:ping:{id}` 心跳由 `MessageHandler` 经 `RegistryForwarder.HeartbeatAsync` 转发，成功时回服务列表版本；实例不存在或管理节点不可达时不回（与 1.13.4 以及管理节点数据库不可用时一致），连接保持；其他无法处理的消息与 1.13.4 一样回 `0`。管理节点的 `IClientBroadcaster` 是 `NodeClientBroadcaster`：除本节点客户端外，还经 `NodeSyncHub.NotifyRegistryAsync` 发 `registry` 消息，各服务节点更新副本后再通知自己的客户端重新加载服务列表。`ServiceNodeControllerFeatureProvider` 移除其他控制器，其余路由 404。
 
 指标（`Metrics/MeterService.cs`，meter `AgileConfigMeter`，配置 `otlp:metrics:endpoint` 后导出）：原有 App/Config/Service/Client/Node 计数、CPU、内存、拉取计数，2.0 新增 `SnapshotInfo`、`SnapshotGeneratedTime`、`SnapshotLastSyncTime`、`SnapshotLastSyncSuccess`、`SnapshotLastSuccessfulSyncTime`，数据来自 `NodeSnapshotSyncState`。
 
@@ -269,7 +272,7 @@ DI 注意：`NodeSnapshotStore`、`WebsocketCollection`、`NodeSyncHub`、`NodeC
 | 服务节点失联期间，密钥修改和应用禁用不生效 | `node:snapshotMaxStaleSeconds` 可限制；节点页显示各节点快照版本。 |
 | 所有已发布配置都在每个节点内存中 | 大数据量时注意内存。 |
 | 快照明文落盘 | 文件头已预留加密字段，可做成可选加密（密钥不能与快照同卷才有意义）。 |
-| 注册中心只在管理节点 | 服务节点已转发注册 / 心跳 / 服务列表查询，管理节点不可达时返回 503。可选：服务列表随通道同步到服务节点，管理节点下线时用只读副本回答查询。 |
+| 注册中心只在管理节点 | 服务节点转发注册、心跳等请求，管理节点不可达时返回 503；1.x 服务列表查询由服务节点的只读副本回答，管理节点下线时仍可读取（可能不是最新）。 |
 | 没有快照的新服务节点依赖管理节点 | 可选：从其他服务节点获取快照。 |
 
 ## 14. 后续任务从哪里看起

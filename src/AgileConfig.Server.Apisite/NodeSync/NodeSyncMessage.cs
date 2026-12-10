@@ -16,12 +16,15 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 ///     node sends <c>report</c> with its id, instance id, snapshot version and number of connected clients. A
 ///     service node whose report cannot be accepted, for example because its id is already in use, gets
 ///     <c>refused</c> with the reason in <see cref="Error" /> and the channel is closed.
+///     The management node sends <c>registry</c> when the service list may have changed; the service node then
+///     refreshes its copy of the list from <c>/nodesync/registry</c>.
 ///     The management node also sends <c>request</c> messages about the service node's clients, which the service
 ///     node answers with a <c>response</c> carrying the same <see cref="RequestId" />.
 /// </summary>
 public sealed class NodeSyncMessage
 {
     public const string SnapshotType = "snapshot";
+    public const string RegistryType = "registry";
     public const string ReportType = "report";
     public const string RefusedType = "refused";
     public const string RequestType = "request";

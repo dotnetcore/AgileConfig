@@ -12,6 +12,7 @@ public sealed partial class NodeSyncOptions
 {
     public const string TokenHeader = "X-AgileConfig-Node-Token";
     public const string SnapshotPath = "/nodesync/snapshot";
+    public const string RegistryPath = "/nodesync/registry";
     public const string ChannelPath = "/nodesync/ws";
     public const int MaxNodeIdLength = 253;
 
@@ -39,6 +40,8 @@ public sealed partial class NodeSyncOptions
     public bool IsServiceNode => Upstream != null;
 
     public Uri SnapshotUri => new(Upstream, SnapshotPath.TrimStart('/'));
+
+    public Uri RegistryUri => new(Upstream, RegistryPath.TrimStart('/'));
 
     public Uri ChannelUri
     {

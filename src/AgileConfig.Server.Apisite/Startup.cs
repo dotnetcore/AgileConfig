@@ -160,6 +160,7 @@ public class Startup
             sp.GetRequiredService<ILogger<NodeSyncStatus>>()));
         services.AddSingleton<INodeSyncTransport>(sp =>
             new HttpNodeSyncTransport(sp.GetRequiredService<IHttpClientFactory>(), IsTrustSSL(Configuration)));
+        services.AddSingleton<ServiceRegistryReplica>();
         services.AddSingleton<NodeSyncClient>();
         services.AddHostedService(sp => sp.GetRequiredService<NodeSyncClient>());
         services.AddSingleton<RegistryForwarder>();
