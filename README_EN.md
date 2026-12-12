@@ -238,7 +238,7 @@ sudo docker run \
 
 List all nodes in the clients' node setting. Complete samples:
 
-- [docker-compose.yml](docker-compose.yml): a management node with MySQL and two service nodes, snapshot volumes and `/health/ready` health checks. Set `MYSQL_ROOT_PASSWORD`, `AGILECONFIG_SA_PASSWORD` and `AGILECONFIG_NODE_TOKEN` (for example in a `.env` file) and run `docker compose up -d`.
+- [docker-compose.yml](docker-compose.yml): a management node with MySQL and two service nodes, with snapshot volumes. Passwords are written directly in the file, so just run `docker compose up -d` and open http://localhost:15000/ui (admin / 123456). Change the passwords and node token before any real deployment.
 - [deploy/k8s](deploy/k8s/README.md): Kubernetes manifests with the token in a Secret, liveness and readiness probes, a PVC for the management node and the choice between `emptyDir` and persistent volumes for service nodes.
 
 #### Connect to MongoDB with a private CA (self-signed certificate)

@@ -271,7 +271,7 @@ sudo docker run \
 
 完整的部署示例：
 
-- [docker-compose.yml](docker-compose.yml)：一个使用 MySQL 的管理节点和两个服务节点，快照目录挂载数据卷，并用 `/health/ready` 做健康检查。先设置 `MYSQL_ROOT_PASSWORD`、`AGILECONFIG_SA_PASSWORD` 和 `AGILECONFIG_NODE_TOKEN`（例如写在同目录的 `.env` 文件中，不要提交），再运行 `docker compose up -d`。
+- [docker-compose.yml](docker-compose.yml)：一个使用 MySQL 的管理节点和两个服务节点，快照目录挂载数据卷。密码已直接写在文件中，下载后运行 `docker compose up -d` 即可，控制台地址 http://localhost:15000/ui（admin / 123456）。正式部署前请修改其中的密码和节点 token。
 - [deploy/k8s](deploy/k8s/README.md)：Kubernetes 示例。节点令牌放在 Secret 中，存活和就绪探针分别指向 `/health/live` 和 `/health/ready`，管理节点的快照目录使用 PVC，并说明服务节点使用 `emptyDir` 或持久卷的取舍。
 ### 连接启用 TLS 的 MongoDB（私有 CA / 自签证书）
 已移至 wiki：[连接启用 TLS 的 MongoDB（私有 CA）](https://github.com/dotnetcore/AgileConfig/wiki/MongoDB-TLS-with-private-CA)。

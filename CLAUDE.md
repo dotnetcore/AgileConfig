@@ -15,7 +15,7 @@ AgileConfig is a lightweight, distributed configuration center for .NET (compara
 - Test framework is **MSTest** (with Moq for mocking). `AgileConfig.Server.ServiceTests` uses **Testcontainers** (MongoDB/MySQL/PostgreSQL) for integration tests, which requires Docker to be running locally.
 - Admin UI frontend (Ant Design Pro / UmiJS, in `src/AgileConfig.Server.UI/react-ui-antd`): `npm install && npm run build`; `npm test` for frontend tests.
 - Run the server directly: `dotnet run --project src/AgileConfig.Server.Apisite`, or via Docker: `docker run -e db__provider=sqlite -e db__conn="Data Source=agile_config.db" -p 5000:5000 kklldog/agile_config:latest`.
-- Deployment samples: `docker-compose.yml` (management node + MySQL + two service nodes; needs `MYSQL_ROOT_PASSWORD`, `AGILECONFIG_SA_PASSWORD`, `AGILECONFIG_NODE_TOKEN`) and Kubernetes manifests in `deploy/k8s/` (kustomize). Check them with `docker compose config` and `kubectl kustomize deploy/k8s`.
+- Deployment samples: `docker-compose.yml` (management node + MySQL + two service nodes; passwords hardcoded for a zero-setup trial) and Kubernetes manifests in `deploy/k8s/` (kustomize). Check them with `docker compose config` and `kubectl kustomize deploy/k8s`.
 - Version: `Version`/`AssemblyVersion`/`FileVersion`/`PackageVersion` in `src/AgileConfig.Server.Apisite/AgileConfig.Server.Apisite.csproj` (shown as `appVer` by `Home/sys`; `.github/workflows/release-xxx.yml` requires a matching `v-<Version>` git tag and pushes the `kklldog/agile_config:v-<Version>` image).
 
 ## Architecture

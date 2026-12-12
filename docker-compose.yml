@@ -1,44 +1,13 @@
-# AgileConfig 2.0 sample: one management node and two service nodes.
+# AgileConfig 2.0 示例 / sample: 1 个管理节点 + 2 个服务节点 + MySQL
 #
-# - admin (management node): owns the database, hosts the console (http://localhost:15000/ui),
-#   the management API and the service registry, and serves configuration clients.
-# - node1 / node2 (service nodes): no database. They sync the configuration snapshot from the
-#   management node and only serve configuration clients. Clients can use any node.
+# 直接运行 / just run:  docker compose up -d
+# 控制台 / console:     http://localhost:15000/ui   用户名 admin，密码 123456
 #
-# Set the secrets before starting, e.g. in a .env file next to this file (do not commit it):
-#   MYSQL_ROOT_PASSWORD=...        # MySQL root password, also used by the management node
-#   AGILECONFIG_SA_PASSWORD=...    # password of the console super administrator "admin"
-#   AGILECONFIG_NODE_TOKEN=...     # long random secret shared by the management node and its service nodes
-#   AGILECONFIG_IMAGE=...          # optional, defaults to kklldog/agile_config:latest; the roles need 2.0.0 or later
-# then run: docker compose up -d
+# - admin: 管理节点，连接数据库，提供控制台、管理 API 和服务注册中心
+# - node1 / node2: 服务节点，无数据库，从 admin 同步配置，只为客户端提供配置
 #
-# Every node has its own node id (node__id), shown on the console's node page; it must differ between nodes.
-# Each node keeps its configuration snapshot in a volume mounted at /app/data/snapshot.
-# The snapshot holds published configuration in plain text: protect those volumes like the database.
-
-x-ready-check: &ready-check
-  # The image has no curl, so bash reads the status line of GET /health/ready.
-  test:
-    - CMD
-    - bash
-    - -c
-    - 'exec 3<>/dev/tcp/127.0.0.1/5000 && printf "GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 && head -n 1 <&3 | grep -q " 200 "'
-  interval: 10s
-  timeout: 5s
-  retries: 3
-  start_period: 60s
-
-x-service-node: &service-node
-  image: ${AGILECONFIG_IMAGE:-kklldog/agile_config:latest}
-  restart: unless-stopped
-  environment: &service-node-environment
-    node__upstream: http://admin:5000/
-    node__token: ${AGILECONFIG_NODE_TOKEN:?set AGILECONFIG_NODE_TOKEN}
-  healthcheck: *ready-check
-  depends_on:
-    # A service node keeps retrying until the management node answers; it becomes ready once it has a snapshot.
-    admin:
-      condition: service_started
+# 注意：以下密码仅用于本地体验，正式部署前请务必修改。
+# Note: the passwords below are for local trial only. Change them before any real deployment.
 
 services:
   mysql:
@@ -46,52 +15,59 @@ services:
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: agileconfig
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+      MYSQL_ROOT_PASSWORD: agileconfig_mysql_pwd
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-pagileconfig_mysql_pwd"]
       interval: 5s
       timeout: 5s
       retries: 30
 
   admin:
-    image: ${AGILECONFIG_IMAGE:-kklldog/agile_config:latest}
+    image: kklldog/agile_config:latest
     restart: unless-stopped
     ports:
       - "15000:5000"
     environment:
       db__provider: mysql
-      db__conn: "database=agileconfig;data source=mysql;User Id=root;password=${MYSQL_ROOT_PASSWORD};port=3306"
-      saPassword: ${AGILECONFIG_SA_PASSWORD:?set AGILECONFIG_SA_PASSWORD}
-      node__token: ${AGILECONFIG_NODE_TOKEN:?set AGILECONFIG_NODE_TOKEN}
+      db__conn: "database=agileconfig;data source=mysql;User Id=root;password=agileconfig_mysql_pwd;port=3306"
+      saPassword: "123456"
       node__id: admin
+      node__token: agileconfig_node_token_change_me
     volumes:
       - admin-snapshot:/app/data/snapshot
-    healthcheck: *ready-check
     depends_on:
       mysql:
         condition: service_healthy
 
   node1:
-    <<: *service-node
-    environment:
-      <<: *service-node-environment
-      node__id: node1
+    image: kklldog/agile_config:latest
+    restart: unless-stopped
     ports:
       - "15001:5000"
+    environment:
+      node__id: node1
+      node__upstream: http://admin:5000/
+      node__token: agileconfig_node_token_change_me
     volumes:
       - node1-snapshot:/app/data/snapshot
+    depends_on:
+      - admin
 
   node2:
-    <<: *service-node
-    environment:
-      <<: *service-node-environment
-      node__id: node2
+    image: kklldog/agile_config:latest
+    restart: unless-stopped
     ports:
       - "15002:5000"
+    environment:
+      node__id: node2
+      node__upstream: http://admin:5000/
+      node__token: agileconfig_node_token_change_me
     volumes:
       - node2-snapshot:/app/data/snapshot
+    depends_on:
+      - admin
 
 volumes:
   mysql-data:
