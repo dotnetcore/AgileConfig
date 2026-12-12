@@ -53,6 +53,7 @@ const Login: React.FC<LoginProps> = (props) => {
         </p>
       </div>
       <ProForm
+        isKeyPressSubmit
         requiredMark={false}
         submitter={{
           render: (_, dom) => dom.pop(),
