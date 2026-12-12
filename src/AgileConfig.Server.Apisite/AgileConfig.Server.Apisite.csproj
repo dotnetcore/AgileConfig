@@ -1,11 +1,11 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
 		<AssemblyVersion>2.0.0</AssemblyVersion>
-		<Version>2.0.0-dev7</Version>
-		<PackageVersion>2.0.0-dev7</PackageVersion>
+		<Version>2.0.0-rc1</Version>
+		<PackageVersion>2.0.0-rc1</PackageVersion>
 		<DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
 		<FileVersion>2.0.0</FileVersion>
 		<Authors>kklldog</Authors>
