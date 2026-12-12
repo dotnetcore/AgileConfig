@@ -4,6 +4,11 @@
     
 <h1 align="center">AgileConfig</h1>
 
+> [!TIP]
+> **For AI Agent Read — [Start with AGENTS.md](AGENTS.md)**
+>
+> AI coding agents: read this guide first for the project overview, architecture, installation, build/test commands, and code map.
+
 > [!IMPORTANT]
 > 🎉 **AgileConfig 2.0.0-rc1 is released!** Docker image tag: **`v-2.0.0-rc1`**
 >
