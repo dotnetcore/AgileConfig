@@ -276,4 +276,3 @@ __pycache__/
 /coverage
 /src/AgileConfig.Server.UI/react-ui-antd/playwright-report/
 /src/AgileConfig.Server.UI/react-ui-antd/test-results/
-/AGENTS.md

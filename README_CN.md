@@ -4,6 +4,11 @@
     
 <h1 align="center">AgileConfig</h1>
 
+> [!TIP]
+> **For AI Agent Read — [AI Agent 请先阅读 AGENTS.md](AGENTS.md)**
+>
+> 面向 AI 编程助手的快速指南：项目用途、架构、安装运行、构建测试命令和代码导航。
+
 > [!IMPORTANT]
 > 🎉 **AgileConfig 2.0.0-rc1 已发布！** Docker 镜像 tag：**`v-2.0.0-rc1`**
 >
