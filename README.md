@@ -4,6 +4,17 @@
     
 <h1 align="center">AgileConfig</h1>
 
+> [!IMPORTANT]
+> 🎉 **AgileConfig 2.0.0-rc1 is released!** Docker image tag: **`v-2.0.0-rc1`**
+>
+> ```shell
+> docker pull kklldog/agile_config:v-2.0.0-rc1
+> # mirror in China
+> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc1
+> ```
+>
+> 2.0 is a breaking release with no upgrade path from 1.x, see [2.0.0 breaking changes](#200-breaking-changes) and the [release notes](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0-rc1).
+
 
 
 [![Member project of .NET Core Community](https://img.shields.io/badge/member%20project%20of-NCC-9e20c9.svg)](https://github.com/dotnetcore)
@@ -81,7 +92,27 @@ API:
 Configuration clients and their protocol are unchanged, including old clients.
 
 ## architecture
-![](https://s1.ax1x.com/2020/06/29/NRz1gO.png)
+```mermaid
+flowchart TB
+    Admin["Browser / REST API<br/>admin console, management API"]
+    DB[("Database<br/>SQL Server · MySQL · SQLite<br/>PostgreSQL · Oracle · MongoDB")]
+    M["Management node<br/>(no node:upstream)<br/>admin console · management API<br/>service registry · config snapshot"]
+    S1["Service node<br/>(node:upstream + node:token)<br/>config snapshot · registry copy"]
+    S2["Service node<br/>(node:upstream + node:token)<br/>config snapshot · registry copy"]
+    C1["App + AgileConfig.Client"]
+    C2["App + AgileConfig.Client"]
+    C3["App + AgileConfig.Client"]
+
+    Admin --> M
+    M <--> DB
+    M == "snapshot sync<br/>/nodesync/ws · /nodesync/snapshot" ==> S1
+    M == "snapshot sync" ==> S2
+    S1 -. "forward registry requests" .-> M
+    S2 -. "forward registry requests" .-> M
+    C1 -- "WebSocket /ws · REST" --> M
+    C2 -- "WebSocket /ws · REST" --> S1
+    C3 -- "WebSocket /ws · REST" --> S2
+```
 ### client
 A .net client to read configurations from server node .
 
@@ -155,37 +186,7 @@ Complete samples: [docker-compose.yml](docker-compose.yml) (a management node wi
 
 #### Connect to MongoDB with a private CA (self-signed certificate)
 
-When the MongoDB server certificate is signed by a private CA (for example a self-hosted replica set),
-pass that CA to AgileConfig. Otherwise the driver fails with
-`The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot`.
-
-Two equivalent ways:
-
-```shell
-# 1) connection string option, the same form mongosh and the other official drivers accept
--e db__conn="mongodb://user:pwd@mdb1.example.com:27017/db?replicaSet=rs0&authSource=admin&tls=true&tlsCAFile=/certs/ca.crt" \
--v /host/path/ca.crt:/certs/ca.crt:ro \
-
-# 2) dedicated setting, keeps the connection string portable across environments
--e db__tls__caFile=/certs/ca.crt \
--v /host/path/ca.crt:/certs/ca.crt:ro \
-```
-
-| Setting | Environment variable | Description |
-|---|---|---|
-| `db:tls:caFile` | `db__tls__caFile` | Path of the CA file (PEM or DER). A relative path resolves against the application directory. Mount the file into the container first. |
-| `db:tls:ca` | `db__tls__ca` | Inline CA content: PEM (write line breaks as `\n`) or Base64 encoded DER. Useful when the certificate is injected as a secret instead of a file. |
-| `db:tls:allowInvalidHostnames` | `db__tls__allowInvalidHostnames` | Skip the host name check only; chain validation still applies. |
-| `db:tls:allowInvalidCertificates` | `db__tls__allowInvalidCertificates` | Skip certificate validation completely. Debug only. |
-| `db:tls:checkCertificateRevocation` | `db__tls__checkCertificateRevocation` | Check CRL / OCSP while building the chain from `caFile` / `ca`. |
-
-> - When none of them is set, the behavior is identical to previous versions (the OS trust store is used).
-> - The boolean options default to `false` and never enable TLS on their own. When custom TLS settings are effective (for example a CA is configured), TLS is enabled automatically unless the connection string explicitly says `tls=false` (or `ssl=false`), which always wins.
-> - Rebuilt certificate chains keep the serverAuth (`1.3.6.1.5.5.7.3.1`) usage constraint, so a certificate that only allows clientAuth is still rejected.
-> - Per environment override: `db:env:{TEST|STAGING|PROD}:tls:*`; a missing key falls back to `db:tls:*`.
-> - `tlsCAFile`, `tlsAllowInvalidCertificates` and `tlsAllowInvalidHostnames` (including the legacy `ssl` prefix) are recognized by AgileConfig and stripped from the connection string before it reaches the .NET driver, which does not support them natively. All other options are passed through.
-> - Client certificates (mTLS, `tlsCertificateKeyFile`) are not supported yet; a clear error is returned.
-> - The private CA is additional trust: certificates already trusted by the OS still work.
+Moved to the wiki: [Connect to MongoDB with a private CA](https://github.com/dotnetcore/AgileConfig/wiki/MongoDB-TLS-with-private-CA).
 
 ## use client
 install client lib from nuget：

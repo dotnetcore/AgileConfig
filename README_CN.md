@@ -4,6 +4,17 @@
     
 <h1 align="center">AgileConfig</h1>
 
+> [!IMPORTANT]
+> 🎉 **AgileConfig 2.0.0-rc1 已发布！** Docker 镜像 tag：**`v-2.0.0-rc1`**
+>
+> ```shell
+> docker pull kklldog/agile_config:v-2.0.0-rc1
+> # 国内镜像
+> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc1
+> ```
+>
+> 2.0 是不兼容的大版本，不提供从 1.x 升级的路径，见 [2.0.0 不兼容变更](#200-不兼容变更) 和 [发布说明](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0-rc1)。
+
 
 
 
@@ -100,7 +111,27 @@ Restful API:
     
 ## 💥 务必在使用 AgileConfig 之前仔细阅读以下文档
 ## 架构
-![](https://s1.ax1x.com/2020/06/29/NRz1gO.png)
+```mermaid
+flowchart TB
+    Admin["浏览器 / REST API<br/>管理界面、管理接口"]
+    DB[("数据库<br/>SQL Server · MySQL · SQLite<br/>PostgreSQL · Oracle · MongoDB")]
+    M["管理节点<br/>（不配置 node:upstream）<br/>管理界面 · 管理接口<br/>服务注册中心 · 配置快照"]
+    S1["服务节点<br/>（node:upstream + node:token）<br/>配置快照 · 服务列表副本"]
+    S2["服务节点<br/>（node:upstream + node:token）<br/>配置快照 · 服务列表副本"]
+    C1["应用 + AgileConfig.Client"]
+    C2["应用 + AgileConfig.Client"]
+    C3["应用 + AgileConfig.Client"]
+
+    Admin --> M
+    M <--> DB
+    M == "快照同步<br/>/nodesync/ws · /nodesync/snapshot" ==> S1
+    M == "快照同步" ==> S2
+    S1 -. "转发服务注册请求" .-> M
+    S2 -. "转发服务注册请求" .-> M
+    C1 -- "WebSocket /ws · REST" --> M
+    C2 -- "WebSocket /ws · REST" --> S1
+    C3 -- "WebSocket /ws · REST" --> S2
+```
 AgileConfig的架构比较简单，主要是分3块：
 ### 客户端
 客户端程序是使用netstandard2.0开发的一个类库，方便.net core程序接入，nuget搜 agileconfig.client 就可以安装。可以在启动客户端的时候配置多个节点的地址，客户端会随机挑选一个进行连接，连接成功后会维持一个websocket长连接。如果连接的节点发生故障导致连接中断，客户端会继续随机一个节点进行连接，直到连接成功。
@@ -243,59 +274,7 @@ sudo docker run \
 - [docker-compose.yml](docker-compose.yml)：一个使用 MySQL 的管理节点和两个服务节点，快照目录挂载数据卷，并用 `/health/ready` 做健康检查。先设置 `MYSQL_ROOT_PASSWORD`、`AGILECONFIG_SA_PASSWORD` 和 `AGILECONFIG_NODE_TOKEN`（例如写在同目录的 `.env` 文件中，不要提交），再运行 `docker compose up -d`。
 - [deploy/k8s](deploy/k8s/README.md)：Kubernetes 示例。节点令牌放在 Secret 中，存活和就绪探针分别指向 `/health/live` 和 `/health/ready`，管理节点的快照目录使用 PVC，并说明服务节点使用 `emptyDir` 或持久卷的取舍。
 ### 连接启用 TLS 的 MongoDB（私有 CA / 自签证书）
-MongoDB 使用私有 CA 签发服务端证书时（例如自建的三节点副本集），必须把这份 CA 交给 AgileConfig，否则会报
-`The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot`。
-
-支持两种写法，任选其一。
-
-**方式一：连接串参数**（与 `mongosh` 等官方客户端写法一致）
-
-```shell
--e db__conn="mongodb://user:pwd@mdb1.example.com:27017/db?replicaSet=rs0&authSource=admin&tls=true&tlsCAFile=/certs/ca.crt" \
--v /host/path/ca.crt:/certs/ca.crt:ro \
-```
-
-**方式二：独立配置项**（推荐，连接串可以在不同环境间复用）
-
-```shell
--e db__tls__caFile=/certs/ca.crt \
--v /host/path/ca.crt:/certs/ca.crt:ro \
-```
-
-完整示例：
-
-```shell
-sudo docker run \
-  --restart=always \
-  --name agile_config \
-  -e TZ=Asia/Shanghai \
-  -e db__provider=mongodb \
-  -e db__conn="mongodb://root:password@mdb1.example.com:27017,mdb2.example.com:27017,mdb3.example.com:27017/AgileConfig?replicaSet=rs0&authSource=admin&tls=true" \
-  -e db__tls__caFile=/certs/ca.crt \
-  -v /host/path/ca.crt:/certs/ca.crt:ro \
-  -p 2371:5000 \
-  -d kklldog/agile_config:latest
-```
-
-配置项说明：
-
-| 配置项 | 环境变量 | 说明 |
-|---|---|---|
-| `db:tls:caFile` | `db__tls__caFile` | CA 证书文件路径，支持 PEM / DER。相对路径基于程序目录解析。容器内必须先挂载该文件 |
-| `db:tls:ca` | `db__tls__ca` | 直接内联 CA 内容。可为 PEM（换行写成 `\n`），也可为 Base64 编码的 DER，适合证书以 Secret 注入、无法挂载文件的场景 |
-| `db:tls:allowInvalidHostnames` | `db__tls__allowInvalidHostnames` | 只跳过主机名校验，证书链校验仍然生效 |
-| `db:tls:allowInvalidCertificates` | `db__tls__allowInvalidCertificates` | 完全跳过证书校验，仅用于排查问题，生产环境不要开启 |
-| `db:tls:checkCertificateRevocation` | `db__tls__checkCertificateRevocation` | 使用 `caFile` / `ca` 建立证书链时是否检查 CRL / OCSP |
-
-> 💥注意：
-> - 未配置以上任何一项时，程序行为与旧版本完全一致（使用操作系统的默认信任库），不需要修改已有部署。
-> - 三个布尔项默认就是 `false`，不会单独触发 TLS；只有自定义 TLS 配置真正生效时（例如配置了 CA），才会在连接串未显式写 `tls=false` 的情况下自动启用 TLS。连接串里显式的 `tls=false`（或 `ssl=false`）始终优先。
-> - 重建证书链时会保留服务端用途约束（serverAuth `1.3.6.1.5.5.7.3.1`），仅包含 clientAuth 用途的证书仍会被拒绝。
-> - 每个环境可以单独覆盖：`db:env:{TEST|STAGING|PROD}:tls:*`，未配置的项自动回退到全局 `db:tls:*`。
-> - 连接串里的 `tlsCAFile`、`tlsAllowInvalidCertificates`、`tlsAllowInvalidHostnames`（含 `ssl` 前缀的旧写法）会被 AgileConfig 识别并从连接串中剥离后再交给 .NET 驱动——.NET 驱动本身不支持这些参数，其余参数原样透传。
-> - 客户端证书（mTLS，`tlsCertificateKeyFile`）暂不支持，配置该参数会得到明确的错误提示。
-> - `ca.crt` 只包含公钥，可以安全分发。容器内**只挂载 `ca.crt`**，不要挂载 CA 私钥或服务端私钥。
-> - 私有 CA 是**追加信任**：操作系统已信任的公共证书依然可以连接，同一份配置可以在公网托管 MongoDB 与自建集群之间切换。
+已移至 wiki：[连接启用 TLS 的 MongoDB（私有 CA）](https://github.com/dotnetcore/AgileConfig/wiki/MongoDB-TLS-with-private-CA)。
 
 ### 初始化管理员密码
 第一次运行程序需要初始化超级管理员密码，超管用户名固定为 admin    
