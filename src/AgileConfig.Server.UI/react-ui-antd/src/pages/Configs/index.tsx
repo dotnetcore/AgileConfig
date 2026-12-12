@@ -35,7 +35,6 @@ import type { ConnectState } from '@/models/connect';
 import PageHeader from '@/components/PageHeader';
 import HashChip from '@/components/HashChip';
 import StatusBadge from '@/components/StatusBadge';
-import EnvTag from '@/components/EnvTag';
 import EnvSegmented from '@/components/EnvSegmented';
 import { getApp } from '@/pages/Apps/service';
 import PendingDiff from './comps/PendingDiff';
@@ -534,7 +533,6 @@ const Configs: React.FC<ConfigsProps> = (props) => {
     ) : (
       <div className={styles.published}>
         <CheckCircleOutlined className={styles.publishedIcon} />
-        <EnvTag env={currentEnv} />
         <span>{intl.formatMessage({ id: 'pages.configs.pending.none' })}</span>
       </div>
     );
