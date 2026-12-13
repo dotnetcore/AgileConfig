@@ -26,8 +26,10 @@ spec:
             - name: http
               containerPort: 5000
           env:
+            - name: client_port
+              value: "5000"
             - name: node__upstream
-              value: http://agileconfig-management:5000/
+              value: http://agileconfig-management-client:5001/
             - name: node__token
               valueFrom:
                 secretKeyRef:
@@ -66,7 +68,7 @@ spec:
         - name: snapshot
           emptyDir: {}
 ---
-# Point configuration clients at this Service.
+# Point configuration clients at this private Service. Do not expose it publicly.
 apiVersion: v1
 kind: Service
 metadata:

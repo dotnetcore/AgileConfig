@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.WebSockets;
@@ -11,6 +12,7 @@ using AgileConfig.Server.Apisite;
 using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,10 +27,11 @@ namespace ApiSiteTests;
 internal sealed class ServiceNodeTestHost : IDisposable
 {
     private readonly TestServer _server;
+    private readonly IWebHost _host;
 
     public ServiceNodeTestHost(TestNodeSyncTransport transport, string token, string snapshotDirectory,
         Action<Dictionary<string, string>> configureSettings = null,
-        Action<IServiceCollection> configureServices = null)
+        Action<IServiceCollection> configureServices = null, bool useKestrel = false)
     {
         var contentRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..",
             "src", "AgileConfig.Server.Apisite"));
@@ -49,23 +52,38 @@ internal sealed class ServiceNodeTestHost : IDisposable
             .UseStartup<Startup>()
             .ConfigureTestServices(services =>
             {
-                services.AddSingleton<INodeSyncTransport>(transport);
+                if (transport != null) services.AddSingleton<INodeSyncTransport>(transport);
                 configureServices?.Invoke(services);
             });
-        _server = new TestServer(builder);
-        Client = _server.CreateClient();
+        if (useKestrel)
+        {
+            _host = builder.UseKestrel(ListenerPorts.ConfigureKestrel).Build();
+            _host.Start();
+            Client = new HttpClient
+            {
+                BaseAddress = new Uri(_host.ServerFeatures.Get<IServerAddressesFeature>().Addresses.Single()
+                    .Replace("[::]", "127.0.0.1"))
+            };
+        }
+        else
+        {
+            _server = new TestServer(builder);
+            Client = _server.CreateClient();
+        }
     }
 
     public HttpClient Client { get; }
     public TestServer Server => _server;
-    public IServiceProvider Services => _server.Services;
+    public IServiceProvider Services => _server?.Services ?? _host.Services;
+    public string[] Addresses => _host.ServerFeatures.Get<IServerAddressesFeature>().Addresses.ToArray();
     public string NodeId => Services.GetRequiredService<NodeSyncClient>().NodeId;
     public NodeSnapshot Snapshot => Services.GetRequiredService<INodeSnapshotStore>().Current;
 
     public void Dispose()
     {
         Client.Dispose();
-        _server.Dispose();
+        _server?.Dispose();
+        _host?.Dispose();
     }
 }
 

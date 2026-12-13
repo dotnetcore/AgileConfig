@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -13,6 +14,7 @@ using AgileConfig.Server.Data.Freesql;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,17 +26,19 @@ internal sealed class V2ApiSiteTestHost : IDisposable
 {
     private readonly string _tempDirectory;
     private readonly TestServer _server;
+    private readonly IWebHost _host;
 
     public V2ApiSiteTestHost(bool previewMode = false,
         Action<IServiceCollection> configureServices = null, bool waitForInitialization = true,
-        Action<Dictionary<string, string>> configureSettings = null)
+        Action<Dictionary<string, string>> configureSettings = null, bool useKestrel = false,
+        string contentRoot = null)
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "AgileConfig.V2ApiSiteTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
 
         var dbPath = Path.Combine(_tempDirectory, "agile_config.db");
         var testDbPath = Path.Combine(_tempDirectory, "agile_config_test.db");
-        var contentRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..",
+        contentRoot ??= Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..",
             "src", "AgileConfig.Server.Apisite"));
 
         var settings = new Dictionary<string, string>
@@ -82,24 +86,37 @@ internal sealed class V2ApiSiteTestHost : IDisposable
             .UseStartup<Startup>();
 
         if (configureServices != null) builder.ConfigureTestServices(configureServices);
-        _server = new TestServer(builder);
+        if (useKestrel)
+        {
+            _host = builder.UseKestrel(ListenerPorts.ConfigureKestrel).Build();
+            _host.Start();
+        }
+        else
+            _server = new TestServer(builder);
         if (waitForInitialization)
         {
-            _server.Services.GetRequiredService<InitializationState>().Ready
+            Services.GetRequiredService<InitializationState>().Ready
                 .WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
             InitializeSystemData();
             // Configuration clients are served from the snapshot, which is first built right after initialization.
-            _server.Services.GetRequiredService<INodeSnapshotStore>().Ready
+            Services.GetRequiredService<INodeSnapshotStore>().Ready
                 .WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
         }
 
-        Client = _server.CreateClient();
+        Client = useKestrel
+            ? new HttpClient
+            {
+                BaseAddress = new Uri(_host.ServerFeatures.Get<IServerAddressesFeature>().Addresses.First()
+                    .Replace("[::]", "127.0.0.1"))
+            }
+            : _server.CreateClient();
         Client.DefaultRequestHeaders.Authorization = BasicAuthentication("admin", "1");
     }
 
     public HttpClient Client { get; }
     public TestServer Server => _server;
-    public IServiceProvider Services => _server.Services;
+    public IServiceProvider Services => _server?.Services ?? _host.Services;
+    public string[] Addresses => _host.ServerFeatures.Get<IServerAddressesFeature>().Addresses.ToArray();
 
     public async Task<HttpResponseMessage> SendAsync(
         HttpMethod method,
@@ -137,7 +154,8 @@ internal sealed class V2ApiSiteTestHost : IDisposable
     public void Dispose()
     {
         Client.Dispose();
-        _server.Dispose();
+        _server?.Dispose();
+        _host?.Dispose();
 
         try
         {
@@ -150,8 +168,8 @@ internal sealed class V2ApiSiteTestHost : IDisposable
 
     private void InitializeSystemData()
     {
-        var freeSqlFactory = _server.Services.GetRequiredService<IFreeSqlFactory>();
-        var initializationService = _server.Services.GetRequiredService<ISystemInitializationService>();
+        var freeSqlFactory = Services.GetRequiredService<IFreeSqlFactory>();
+        var initializationService = Services.GetRequiredService<ISystemInitializationService>();
 
         _ = freeSqlFactory.Create();
         _ = freeSqlFactory.Create("TEST");

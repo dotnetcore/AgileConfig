@@ -21,6 +21,7 @@ using AgileConfig.Server.Service;
 using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Configuration;
@@ -72,6 +73,7 @@ public class Startup
     {
         var nodeOptions = NodeSyncOptions.From(Configuration);
         services.AddSingleton(nodeOptions);
+        services.AddSingleton(ListenerPorts.From(Configuration));
         services.AddDefaultHttpClient(IsTrustSSL(Configuration));
         services.AddCors();
 
@@ -199,12 +201,17 @@ public class Startup
 
     private static void ConfigureManagementNode(IApplicationBuilder app)
     {
-        if (Appsettings.IsPreviewMode) AddSwaggerMiddleWare(app);
-
-        app.UseMiddleware<ReactUiMiddleware>();
+        var ports = app.ApplicationServices.GetRequiredService<ListenerPorts>();
+        app.UseRouting();
+        app.UseMiddleware<PortIsolationMiddleware>();
+        app.UseWhen(context => ports.ServesAdmin(context.Connection.LocalPort), admin =>
+        {
+            if (Appsettings.IsPreviewMode) AddSwaggerMiddleWare(admin);
+            admin.UseMiddleware<ReactUiMiddleware>();
+        });
 
         UseAnyCors(app);
-        app.UseStaticFiles();
+        app.UseWhen(context => ports.ServesAdmin(context.Connection.LocalPort), admin => admin.UseStaticFiles());
         app.UseWebSockets(new WebSocketOptions
         {
             KeepAliveInterval = TimeSpan.FromSeconds(60)
@@ -213,10 +220,14 @@ public class Startup
         app.UseMiddleware<NodeSyncMiddleware>();
         app.UseMiddleware<DatabaseAvailabilityMiddleware>();
         app.UseMiddleware<WebsocketHandlerMiddleware>();
-        app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
-        app.UseEndpoints(endpoints => { endpoints.MapDefaultControllerRoute(); });
+        app.UseEndpoints(endpoints =>
+        {
+            // Apply preflight metadata to attribute routes as well as the conventional admin routes.
+            endpoints.MapControllers().RequireCors(AllowAnyCors);
+            endpoints.MapDefaultControllerRoute();
+        });
     }
 
     private static void ConfigureServiceNode(IApplicationBuilder app)
@@ -225,6 +236,8 @@ public class Startup
         if (!string.IsNullOrEmpty(Appsettings.OtlpMetricsEndpoint))
             app.ApplicationServices.GetRequiredService<IMeterService>().Start();
 
+        app.UseRouting();
+        app.UseMiddleware<PortIsolationMiddleware>();
         UseAnyCors(app);
         app.UseMiddleware<DatabaseAvailabilityMiddleware>();
         app.UseMiddleware<ServiceNodeRegistryMiddleware>();
@@ -233,18 +246,17 @@ public class Startup
             KeepAliveInterval = TimeSpan.FromSeconds(60)
         });
         app.UseMiddleware<WebsocketHandlerMiddleware>();
-        app.UseRouting();
-        app.UseEndpoints(endpoints => { endpoints.MapControllers(); });
+        app.UseEndpoints(endpoints => { endpoints.MapControllers().RequireCors(AllowAnyCors); });
     }
 
     private static void UseAnyCors(IApplicationBuilder app)
     {
-        app.UseCors(op =>
-        {
-            op.AllowAnyOrigin();
-            op.AllowAnyMethod();
-            op.AllowAnyHeader();
-        });
+        app.UseCors(AllowAnyCors);
+    }
+
+    private static void AllowAnyCors(CorsPolicyBuilder policy)
+    {
+        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader();
     }
 
     private void AddSwaggerService(IServiceCollection services)
