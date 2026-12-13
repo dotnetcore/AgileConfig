@@ -139,14 +139,18 @@ public sealed class RegistryForwarder(
 
     /// <summary>
     ///     Records a heartbeat of a service instance on the management node, for an <c>s:ping:</c> message of a
-    ///     client connected to this node. Returns the version of the service list on success.
+    ///     client connected to this node. The heartbeat is sent with the application credentials the client
+    ///     connected with. Returns the version of the service list on success.
     /// </summary>
-    public async Task<RegistryHeartbeatResult> HeartbeatAsync(string uniqueId, CancellationToken cancellationToken)
+    public async Task<RegistryHeartbeatResult> HeartbeatAsync(string uniqueId, string authorization,
+        CancellationToken cancellationToken)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(options.Upstream, HeartbeatPath))
         {
             Content = JsonContent.Create(new { uniqueId })
         };
+        if (!string.IsNullOrEmpty(authorization))
+            message.Headers.TryAddWithoutValidation("Authorization", authorization);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Timeout);
         try

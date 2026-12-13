@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Threading.Tasks;
 using AgileConfig.Server.Apisite.Controllers.api;
 using AgileConfig.Server.Apisite.Controllers.api.v2;
+using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -14,7 +16,8 @@ namespace AgileConfig.Server.Apisite.NodeSync;
 /// <summary>
 ///     The service registry is kept in the management node's database, which service nodes do not have. A service
 ///     node answers the 1.x service list reads of its clients from its copy of the list
-///     (<see cref="ServiceRegistryReplica" />), also while the management node cannot be reached, and forwards every
+///     (<see cref="ServiceRegistryReplica" />), also while the management node cannot be reached, after checking the
+///     application credentials against the snapshot, and forwards every
 ///     other registry request, and the list reads until the first copy arrives, to the management node (see
 ///     <see cref="RegistryForwarder" />), so its clients can use the registry like on every node of 1.13.4.
 /// </summary>
@@ -23,13 +26,22 @@ public sealed class ServiceNodeRegistryMiddleware(
     RegistryForwarder forwarder,
     ServiceRegistryReplica replica)
 {
-    public async Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(HttpContext context, IAppBasicAuthService appBasicAuth,
+        INodeSnapshotStore snapshotStore)
     {
         if (RegistryForwarder.IsRegistryRequest(context.Request))
         {
             var body = replica.Current?.BodyFor(context.Request);
-            if (body != null)
+            // The list reads authenticate like on the management node; without a snapshot to check the
+            // credentials against, the management node answers them.
+            if (body != null && snapshotStore.Current != null)
             {
+                if (!await appBasicAuth.ValidAsync(context.Request))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+
                 context.Response.ContentType = "application/json; charset=utf-8";
                 context.Response.ContentLength = body.Length;
                 await context.Response.Body.WriteAsync(body, context.RequestAborted);
