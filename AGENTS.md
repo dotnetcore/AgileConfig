@@ -70,7 +70,7 @@ in PowerShell and starts one management node with SQLite and persistent named
 volumes. The pinned tag matches the release documented by this checkout.
 
 ```powershell
-docker run --name agileconfig-local -d -p 127.0.0.1:5000:5000 -e db__provider=sqlite -e "db__conn=Data Source=/app/db/agile_config.db" -v agileconfig-db:/app/db -v agileconfig-snapshot:/app/data/snapshot kklldog/agile_config:v-2.0.0-rc1
+docker run --name agileconfig-local -d -p 127.0.0.1:5000:5000 -e db__provider=sqlite -e "db__conn=Data Source=/app/db/agile_config.db" -v agileconfig-db:/app/db -v agileconfig-snapshot:/app/data/snapshot kklldog/agile_config:v-2.0.0-rc2
 ```
 
 Open `http://localhost:5000/ui`. On a fresh database, initialize the administrator
@@ -78,7 +78,7 @@ password in the browser, then sign in as `admin`. Alternatively, set `saPassword
 through the environment for initial setup; never commit a real password.
 
 If Docker Hub is unavailable, the same release is available as
-`registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc1`.
+`registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc2`.
 Check the Apisite project version and release notes before choosing a different tag.
 
 For the full local topology, run from the repository root:

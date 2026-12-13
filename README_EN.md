@@ -10,15 +10,15 @@
 > AI coding agents: read this guide first for the project overview, architecture, installation, build/test commands, and code map.
 
 > [!IMPORTANT]
-> 🎉 **AgileConfig 2.0.0-rc1 is released!** Docker image tag: **`v-2.0.0-rc1`**
+> 🎉 **AgileConfig 2.0.0-rc2 is released!** Docker image tag: **`v-2.0.0-rc2`**
 >
 > ```shell
-> docker pull kklldog/agile_config:v-2.0.0-rc1
+> docker pull kklldog/agile_config:v-2.0.0-rc2
 > # mirror in China
-> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc1
+> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc2
 > ```
 >
-> 2.0 is a breaking release with no upgrade path from 1.x, see [2.0.0 breaking changes](#200-breaking-changes) and the [release notes](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0-rc1).
+> 2.0 is a breaking release with no upgrade path from 1.x, see [2.0.0 breaking changes](#200-breaking-changes) and the [release notes](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0-rc2).
 
 
 
