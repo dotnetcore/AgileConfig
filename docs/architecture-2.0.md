@@ -40,7 +40,7 @@
 | 存储 | 内存 + 磁盘（gzip、带文件头和校验），保留当前版和上一版。 |
 | 加密 | 第一版不加密，文件头已预留 `encryption` 字段。快照目录包含明文配置，文件权限由运维负责。 |
 | 管理节点也读快照 | 管理节点和服务节点走同一套读取逻辑，进程内直接交接快照，不连接自己。 |
-| 注册中心 | 只在管理节点运行（要写数据库）。服务节点与 1.13.4 的每个节点一样提供完整的注册中心接口：1.x 服务列表查询由内存中的只读副本回答，其余请求转发给管理节点；注册中心变化时管理节点通知服务节点更新副本，服务节点再通知自己的客户端。1.x 注册中心接口 `/api/registercenter` 与读取配置一样要求应用的 appId/secret Basic 认证（1.x 是匿名的）。 |
+| 注册中心 | 只在管理节点运行（要写数据库）。服务节点与 1.13.4 的每个节点一样提供完整的注册中心接口：服务列表查询（1.x 和 v2）由内存中的只读副本回答，其余请求转发给管理节点；注册中心变化时管理节点通知服务节点更新副本，服务节点再通知自己的客户端。1.x 注册中心接口 `/api/registercenter` 与读取配置一样要求应用的 appId/secret Basic 认证（1.x 是匿名的）；v2 的 `/api/v2/service-instances` 整组接口（注册、注销、心跳、查询）都由 `Controllers/Client/v2/ServiceInstancesController` 提供并使用应用 Basic 认证，替代 1.13.4 中注册、心跳匿名、注销和查询要管理员的鉴权方式；它与 1.x 注册中心接口一一对应，沿用 1.x 的字段名（外加 `id`），SDK 只需改请求地址和少量状态码处理即可切换（见 `docs/api-v2.md`）。 |
 | 老客户端 | 继续支持 1.7.6 及以下（快照加载时计算旧的 MD5 版本号）。 |
 
 不做的事：数据库不可用时仍能发布；多个管理节点 / 管理节点高可用；服务节点之间互相同步；用户密码和应用密钥改存哈希。
@@ -137,7 +137,7 @@ flowchart LR
 | 端点 | 作用 |
 |---|---|
 | `GET /nodesync/snapshot` | 返回序列化后的当前快照，`ETag` = 版本；`If-None-Match` 命中返回 304；还没有快照返回 503。序列化结果按版本缓存。 |
-| `GET /nodesync/registry` | 返回服务列表（与 `GET /api/registercenter/services` 相同的 JSON），`ETag` = 服务列表版本（与心跳回复、客户端 SDK 计算的 MD5 相同）；`If-None-Match` 命中返回 304；数据库初始化中或不可用返回 503。每次请求读一次数据库，不缓存。 |
+| `GET /nodesync/registry` | 返回服务列表：v2 列表项（`id` 加 1.x 列表的字段），按管理节点数据库的顺序；`ETag` 与 `GET /api/v2/service-instances` 的 `ETag` 相同（覆盖实例 id，与顺序无关）；`If-None-Match` 命中返回 304；数据库初始化中或不可用返回 503。每次请求读一次数据库，不缓存。 |
 | `GET /nodesync/ws` | 节点通道（WebSocket）。连上后先推一次当前版本。 |
 
 ### 6.2 节点通道消息（`NodeSyncMessage`，单条上限 64KB）
@@ -162,7 +162,7 @@ flowchart LR
 2. 两个并行循环：
    - 轮询：每 `node:syncIntervalSeconds` 用 `If-None-Match` 请求快照；304 视为“已确认”。失败按退避重试，**始终保留已在提供的快照**。
    - 通道：连接 `/nodesync/ws`，收到 `snapshot` 就立即同步，处理 `request`，定期 `report`；断开后退避重连。
-   - 服务列表副本（`ServiceRegistryReplica`）：连上通道、收到 `registry` 以及每次轮询时，用 `If-None-Match` 请求 `/nodesync/registry`；只保存在内存，失败时保留旧副本。版本变化时先替换副本，再通知本节点客户端重新加载服务列表。
+   - 服务列表副本（`ServiceRegistryReplica`）：连上通道、收到 `registry` 以及每次轮询时，用 `If-None-Match` 请求 `/nodesync/registry`；只保存在内存，失败时保留旧副本。拿到新列表就替换副本，并由它生成 1.x 和 v2 列表的回复；1.x 服务列表版本（与心跳回复、客户端 SDK 计算的 MD5 相同）变化时，再通知本节点客户端重新加载服务列表。
 3. 新快照：反序列化校验 → **先写盘**（写不了盘的节点重启会丢快照）→ `Swap` → 给受影响客户端发 Reload → 上报。
 4. `401` / `404` 给出明确的错误信息（令牌错误 / 管理节点没配令牌）。
 
@@ -174,7 +174,7 @@ flowchart LR
 |---|---|
 | `AppBasicAuthService` | 客户端应用鉴权 |
 | `Controllers/Client/ClientConfigController` | 1.x 客户端 REST 读取 `api/config/app/...` |
-| `PublishedConfigurationQueryService`（Application） | v2 `published-configurations` |
+| `PublishedConfigurationQueryService`（Application） | v2 `published-configurations`（`Controllers/Client/v2/PublishedConfigurationsController`） |
 | `WebsocketHandlerMiddleware` 握手、`MessageHandler` / `OldMessageHandler` | `/ws` 鉴权与版本检查 |
 | `V2EnvironmentFilterAttribute`、`EnvQueryStringBinder` | 环境校验 |
 
@@ -192,7 +192,7 @@ flowchart LR
 | 客户端读取（`/ws`、`GET api/config/app/{id}`、v2 published-configurations） | 只看快照：没有快照或已过期返回 503，不等数据库。 |
 | 其他请求（管理节点） | 数据库初始化中返回 503；执行中抛 `DatabaseUnavailableException`（熔断打开）也转成 503 + `Retry-After`。 |
 
-服务节点上 `ServiceNodeRegistryMiddleware` 把 `/api/registercenter`、`/api/v2/service-instances` 下的所有请求（与 1.13.4 每个节点提供的注册中心接口一致，包括 v2 需要管理员的 GET / DELETE）交给 `RegistryForwarder`，经 `INodeSyncTransport` 原样转发到管理节点（保留 `Authorization` 由管理节点鉴权，去掉逐跳头和节点令牌，追加 `X-Forwarded-For`，10 秒超时；管理节点按自己地址生成的 `Location` 改写为本节点地址），管理节点不可达时返回 503 + `Retry-After: 2`。例外是 1.x 服务列表查询（`GET /api/registercenter/services`、`/services/online`、`/services/offline`）：拿到第一份副本后由 `ServiceRegistryReplica` 直接回答（先按本节点快照校验应用 Basic 认证，失败返回 403；还没有快照时转发），内容与管理节点相同，管理节点不可达时也能回答（副本不设过期时间）；拿到副本之前仍转发。WebSocket 的 `s:ping:{id}` 心跳由 `MessageHandler` 经 `RegistryForwarder.HeartbeatAsync` 带上客户端连接时的 `Authorization` 转发，成功时回服务列表版本；实例不存在或管理节点不可达时不回（与 1.13.4 以及管理节点数据库不可用时一致），连接保持；其他无法处理的消息与 1.13.4 一样回 `0`。管理节点的 `IClientBroadcaster` 是 `NodeClientBroadcaster`：除本节点客户端外，还经 `NodeSyncHub.NotifyRegistryAsync` 发 `registry` 消息，各服务节点更新副本后再通知自己的客户端重新加载服务列表。`ServiceNodeControllerFeatureProvider` 移除其他控制器，其余路由 404。
+服务节点上 `ServiceNodeRegistryMiddleware` 把 `/api/registercenter`、`/api/v2/service-instances` 下的所有请求交给 `RegistryForwarder`，经 `INodeSyncTransport` 原样转发到管理节点（保留 `Authorization` 由管理节点鉴权，去掉逐跳头和节点令牌，追加 `X-Forwarded-For`，10 秒超时；管理节点按自己地址生成的 `Location` 改写为本节点地址），管理节点不可达时返回 503 + `Retry-After: 2`。所有 v2 服务实例接口（注册、注销、心跳、查询）均使用应用 Basic 认证。例外是服务列表查询：1.x 的 `GET /api/registercenter/services`、`/services/online`、`/services/offline`，以及 v2 的 `GET /api/v2/service-instances`（不带 `status` 或带一个有效的 `status`）。拿到第一份副本后由 `ServiceRegistryReplica` 直接回答（先按本节点快照校验应用 Basic 认证，失败返回 403；还没有快照时转发），内容与管理节点相同（v2 还有相同的 `ETag`，支持 `If-None-Match` 返回 304），管理节点不可达时也能回答（副本不设过期时间）；拿到副本之前仍转发。无效的 `status` 和其他 v2 服务实例请求转发，管理节点不可达时返回 503。WebSocket 的 `s:ping:{id}` 心跳由 `MessageHandler` 经 `RegistryForwarder.HeartbeatAsync` 带上客户端连接时的 `Authorization` 转发，成功时回服务列表版本；实例不存在或管理节点不可达时不回（与 1.13.4 以及管理节点数据库不可用时一致），连接保持；其他无法处理的消息与 1.13.4 一样回 `0`。管理节点的 `IClientBroadcaster` 是 `NodeClientBroadcaster`：除本节点客户端外，还经 `NodeSyncHub.NotifyRegistryAsync` 发 `registry` 消息，各服务节点更新副本后再通知自己的客户端重新加载服务列表。`ServiceNodeControllerFeatureProvider` 移除其他控制器，其余路由 404。
 
 指标（`Metrics/MeterService.cs`，meter `AgileConfigMeter`，配置 `otlp:metrics:endpoint` 后导出）：原有 App/Config/Service/Client/Node 计数、CPU、内存、拉取计数，2.0 新增 `SnapshotInfo`、`SnapshotGeneratedTime`、`SnapshotLastSyncTime`、`SnapshotLastSyncSuccess`、`SnapshotLastSuccessfulSyncTime`，数据来自 `NodeSnapshotSyncState`。
 
@@ -241,7 +241,7 @@ flowchart LR
 | 节点同步（Options、Middleware、Hub、Client、Transport、Status、Directory、注册中心转发） | `src/AgileConfig.Server.Apisite/NodeSync/` |
 | 健康检查与 503 | `src/AgileConfig.Server.Apisite/DatabaseAvailabilityMiddleware.cs` |
 | 数据库初始化 / 维护 / 熔断 | `Apisite/DatabaseMaintenanceService.cs`、`InitService`、`Data.Abstraction/DatabaseCircuitBreaker.cs`、`Data.Repository.Selector/DatabaseCircuitRegistry.cs` |
-| 客户端读取 | `Controllers/Client/ClientConfigController.cs`、`Application/Configurations/PublishedConfigurationQueryService.cs`、`Websocket/` |
+| 客户端读取 | `Controllers/Client/ClientConfigController.cs`、`Controllers/Client/v2/PublishedConfigurationsController.cs`、`Application/Configurations/PublishedConfigurationQueryService.cs`、`Websocket/` |
 | 指标 | `Apisite/Metrics/MeterService.cs` |
 | 应用层 / v2 API | `docs/application-layer.md`、`docs/api-v2.md` |
 | 部署示例 | `docker-compose.yml`（MySQL + 管理节点 `admin` + 服务节点 `node1`、`node2`）、`deploy/k8s/`（management.yaml、service-node.yaml、secret 示例） |
@@ -272,7 +272,7 @@ DI 注意：`NodeSnapshotStore`、`WebsocketCollection`、`NodeSyncHub`、`NodeC
 | 服务节点失联期间，密钥修改和应用禁用不生效 | `node:snapshotMaxStaleSeconds` 可限制；节点页显示各节点快照版本。 |
 | 所有已发布配置都在每个节点内存中 | 大数据量时注意内存。 |
 | 快照明文落盘 | 文件头已预留加密字段，可做成可选加密（密钥不能与快照同卷才有意义）。 |
-| 注册中心只在管理节点 | 服务节点转发注册、心跳等请求，管理节点不可达时返回 503；1.x 服务列表查询由服务节点的只读副本回答，管理节点下线时仍可读取（可能不是最新）。 |
+| 注册中心只在管理节点 | 服务节点转发注册、心跳等请求，管理节点不可达时返回 503；服务列表查询（1.x 和 v2）由服务节点的只读副本回答，管理节点下线时仍可读取（可能不是最新）。 |
 | 没有快照的新服务节点依赖管理节点 | 可选：从其他服务节点获取快照。 |
 
 ## 14. 后续任务从哪里看起

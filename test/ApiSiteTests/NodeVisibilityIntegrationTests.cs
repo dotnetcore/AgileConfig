@@ -392,14 +392,11 @@ public class NodeVisibilityIntegrationTests
         using var register = await management.SendAsync(HttpMethod.Post, "/api/v2/service-instances", new
         {
             serviceId = $"service-{Guid.NewGuid():N}",
-            name = "registry-notification",
-            ipAddress = "127.0.0.1",
+            serviceName = "registry-notification",
+            ip = "127.0.0.1",
             port = 8080,
-            metadata = Array.Empty<string>(),
-            heartbeatMode = "client",
-            healthCheckUrl = "",
-            alarmUrl = ""
-        });
+            heartBeatMode = "client"
+        }, V2ApiSiteTestHost.BasicAuthentication(AppId, Secret));
         Assert.AreEqual(HttpStatusCode.Created, register.StatusCode, await register.Content.ReadAsStringAsync());
 
         var action = await ReceiveAsync(client);

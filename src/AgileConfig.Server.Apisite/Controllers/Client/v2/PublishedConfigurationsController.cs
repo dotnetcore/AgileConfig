@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using AgileConfig.Server.Application.Configurations;
+using AgileConfig.Server.Apisite.Controllers.api.v2;
 using AgileConfig.Server.Apisite.Controllers.api.v2.Models;
 using AgileConfig.Server.Apisite.Filters;
 using AgileConfig.Server.Apisite.Metrics;
@@ -10,7 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 
-namespace AgileConfig.Server.Apisite.Controllers.api.v2;
+namespace AgileConfig.Server.Apisite.Controllers.Client.v2;
 
 /// <summary>
 ///     Published configuration resources consumed by application clients.

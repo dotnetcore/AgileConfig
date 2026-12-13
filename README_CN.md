@@ -89,8 +89,9 @@ Restful API:
 | 手动添加、删除节点：管理界面、`POST`/`DELETE /api/node`、`POST`/`DELETE /api/v2/nodes`、节点增删权限、`agc_server_node` 表 | 只读的节点列表，显示管理节点和已连接的服务节点 |
 | `/RemoteOP/*` 接口和节点之间的 HTTP 调用 | 带令牌认证的节点通道 `/nodesync/ws` |
 | 客户端读取配置时访问数据库，并依赖短时缓存 | 配置快照，见下文 |
-| 每个节点都提供服务注册中心 | 服务注册中心在管理节点上，服务节点用内存中的副本回答 1.x 服务列表查询，其他服务注册请求转发给管理节点 |
+| 每个节点都提供服务注册中心 | 服务注册中心在管理节点上，服务节点用内存中的副本回答服务列表查询（1.x 和 v2），其他服务注册请求转发给管理节点 |
 | 匿名访问 1.x 服务注册接口 `/api/registercenter`（注册、注销、心跳、服务列表） | 与读取配置一样使用应用的 appId 和 secret 做 Basic 认证，认证失败返回 `403`；需要使用支持该认证的新版 `AgileConfig.Client` |
+| 1.13.4 的 v2 服务实例接口（`/api/v2/service-instances`）：注册、心跳匿名，注销和查询要管理员，字段名自成一套 | 与 1.x 注册中心接口一一对应的客户端接口：注册、注销、心跳和查询全部使用应用的 appId 和 secret 做 Basic 认证（认证失败返回 `403`）；实例使用 1.x 的字段名（`serviceId`、`serviceName`、`ip`、`metaData`、`heartBeatMode`、`checkUrl`、数字 `status` 等）外加 `id`，`serviceId` 和 `serviceName` 必填。见 `docs/api-v2.md` |
 
 配置客户端及其通讯协议不变，老版本客户端仍然可以读取配置；但老版本客户端调用 1.x 服务注册接口时不带认证信息，会被拒绝。
    
@@ -188,7 +189,7 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 
 - **管理节点**：没有配置 `node:upstream` 的节点。连接数据库，提供管理界面、管理接口和服务注册中心，同时为客户端提供配置。管理界面总是开启，`adminConsole` 配置项已删除；`cluster` 配置项和节点启动时自行登记地址的功能也已删除。
 - **服务节点**：配置了 `node:upstream` 的节点，不需要任何数据库配置。它从管理节点同步配置快照，为配置客户端提供服务：WebSocket 连接 `/ws`、`GET /api/config/app/{appId}`、`GET /api/v2/applications/{appId}/environments/{env}/published-configurations`，以及 `/health/live`、`/health/ready`、`/health/status`，并转发服务注册请求（见下一条）。管理界面和其他管理接口返回 `404`。
-- **服务节点上的服务注册**：注册中心在管理节点上。服务节点与 1.13.4 的每个节点一样提供完整的服务注册接口：`/api/registercenter` 和 `/api/v2/service-instances` 下的所有请求连同凭据转发给管理节点，需要管理员权限的接口由管理节点按同样的凭据校验；客户端通过 WebSocket 发送的心跳也会转发。例外是 1.x 服务列表查询（`GET /api/registercenter/services`、`/services/online`、`/services/offline`）：服务节点在内存中保存一份服务列表副本，注册中心一变化就更新，按本节点快照校验应用的 Basic 认证后用它回答查询，内容与管理节点相同；拿到第一份副本之前也转发。注册中心发生变化时，服务节点先更新副本，再通知连接在本节点上的客户端重新加载服务列表。管理节点不可达期间，服务列表仍从最后一份副本读取；其他请求返回 `503` 和 `Retry-After`，WebSocket 心跳不回复（与管理节点数据库不可用时一致），连接保持，配置读取不受影响。
+- **服务节点上的服务注册**：注册中心在管理节点上。服务节点与 1.13.4 的每个节点一样提供完整的服务注册接口：`/api/registercenter` 和 `/api/v2/service-instances` 下的所有请求连同应用凭据转发给管理节点；客户端通过 WebSocket 发送的心跳也会转发。v2 服务实例接口的注册、注销、心跳和查询都使用应用的 Basic 认证。例外是服务列表查询：1.x 的 `GET /api/registercenter/services`、`/services/online`、`/services/offline`，以及 v2 的 `GET /api/v2/service-instances`（可带 `?status=healthy` 或 `?status=unhealthy`）。服务节点在内存中保存一份服务列表副本，注册中心一变化就更新，按本节点快照校验应用的 Basic 认证后用它回答查询，内容（v2 还有 `ETag`）与管理节点相同；拿到第一份副本之前也转发。注册中心发生变化时，服务节点先更新副本，再通知连接在本节点上的客户端重新加载服务列表。管理节点不可达期间，服务列表仍从最后一份副本读取；其他请求返回 `503` 和 `Retry-After`，WebSocket 心跳不回复（与管理节点数据库不可用时一致），连接保持，配置读取不受影响。
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |

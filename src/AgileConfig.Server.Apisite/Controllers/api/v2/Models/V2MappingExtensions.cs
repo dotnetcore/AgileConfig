@@ -74,29 +74,47 @@ internal static class V2MappingExtensions
     }
     public static ServiceInstanceResource ToV2Resource(this ServiceInfo instance)
     {
-        var metadata = new List<string>();
-        try
-        {
-            metadata = JsonConvert.DeserializeObject<List<string>>(instance.MetaData) ?? [];
-        }
-        catch (JsonException)
-        {
-        }
-
         return new ServiceInstanceResource
         {
             Id = instance.Id,
             ServiceId = instance.ServiceId,
-            Name = instance.ServiceName,
-            IpAddress = instance.Ip,
+            ServiceName = instance.ServiceName,
+            Ip = instance.Ip,
             Port = instance.Port,
-            Metadata = metadata,
-            Status = instance.Status.ToString(),
-            HeartbeatMode = instance.HeartBeatMode,
-            HealthCheckUrl = instance.CheckUrl,
+            MetaData = ParseMetaData(instance.MetaData),
+            Status = instance.Status,
+            HeartBeatMode = instance.HeartBeatMode,
+            CheckUrl = instance.CheckUrl,
             AlarmUrl = instance.AlarmUrl,
-            RegisteredAt = instance.RegisterTime,
-            LastHeartbeatAt = instance.LastHeartBeat
+            RegisterTime = instance.RegisterTime,
+            LastHeartBeat = instance.LastHeartBeat
         };
+    }
+
+    public static ServiceInstanceListItem ToV2ListItem(this ServiceInfo instance)
+    {
+        return new ServiceInstanceListItem
+        {
+            Id = instance.Id,
+            ServiceId = instance.ServiceId,
+            ServiceName = instance.ServiceName,
+            Ip = instance.Ip,
+            Port = instance.Port,
+            MetaData = ParseMetaData(instance.MetaData),
+            Status = instance.Status
+        };
+    }
+
+    private static List<string> ParseMetaData(string metaData)
+    {
+        if (string.IsNullOrEmpty(metaData)) return [];
+        try
+        {
+            return JsonConvert.DeserializeObject<List<string>>(metaData) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 }

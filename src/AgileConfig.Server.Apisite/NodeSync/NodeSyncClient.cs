@@ -8,7 +8,7 @@ using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Agile.Config.Protocol;
-using AgileConfig.Server.Apisite.Controllers.api.Models;
+using AgileConfig.Server.Apisite.Controllers.api.v2.Models;
 using AgileConfig.Server.Apisite.Websocket;
 using AgileConfig.Server.Snapshot;
 using Microsoft.Extensions.Hosting;
@@ -313,7 +313,7 @@ public sealed class NodeSyncClient(
         using var request = new HttpRequestMessage(HttpMethod.Get, options.RegistryUri);
         request.Headers.Add(NodeSyncOptions.TokenHeader, options.Token);
         var current = registry.Current;
-        if (current != null) request.Headers.IfNoneMatch.Add(new EntityTagHeaderValue($"\"{current.Version}\""));
+        if (current != null) request.Headers.IfNoneMatch.Add(new EntityTagHeaderValue(current.ETag));
 
         using var response = await transport.SendAsync(request, timeout.Token);
         if (response.StatusCode == HttpStatusCode.NotModified) return;
@@ -322,7 +322,7 @@ public sealed class NodeSyncClient(
                 $"The management node returned HTTP {(int)response.StatusCode} for the service list.", null,
                 response.StatusCode);
 
-        var services = await response.Content.ReadFromJsonAsync<List<ApiServiceInfoVM>>(
+        var services = await response.Content.ReadFromJsonAsync<List<ServiceInstanceListItem>>(
             ServiceRegistryList.JsonOptions, timeout.Token);
         var list = ServiceRegistryList.From(services ?? []);
         if (!registry.Swap(list)) return;
@@ -334,7 +334,7 @@ public sealed class NodeSyncClient(
             Action = ActionConst.Reload
         });
         logger.LogDebug("Service list copy updated to version {Version} ({Count} services).", list.Version,
-            list.Services.Count);
+            list.Items.Count);
     }
 
     /// <summary>
