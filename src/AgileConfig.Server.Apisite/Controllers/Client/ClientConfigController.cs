@@ -13,11 +13,12 @@ using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
-namespace AgileConfig.Server.Apisite.Controllers.api;
+namespace AgileConfig.Server.Apisite.Controllers.Client;
 
 /// <summary>
 ///     Client-facing configuration read served from the node snapshot. It is available on both the
-///     management node and service nodes, so it must not depend on the database.
+///     management node and service nodes, so it must not depend on the database. Like every controller in
+///     this namespace it serves the client SDK and authenticates with the application's appId and secret.
 /// </summary>
 [Route("api/config")]
 public class ClientConfigController : Controller

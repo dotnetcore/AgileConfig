@@ -187,7 +187,7 @@ All paths below are relative to `src`.
 | Area | Entry points |
 | --- | --- |
 | Host, dependency injection, role selection, middleware | `AgileConfig.Server.Apisite\Program.cs`, `Startup.cs` |
-| Admin/management and client APIs | `AgileConfig.Server.Apisite\Controllers\`; client APIs under `Controllers\api\` |
+| Admin/management and client APIs | `AgileConfig.Server.Apisite\Controllers\`; REST APIs under `Controllers\api\` (v2 under `api\v2\`); SDK-facing endpoints authenticated with app Basic auth (`/api/config/app/{appId}`, `/api/registercenter`) under `Controllers\Client\` |
 | Use-case orchestration | `AgileConfig.Server.Application\` |
 | Domain services and contracts | `AgileConfig.Server.Service\`, `AgileConfig.Server.IService\` |
 | Snapshot model, serialization, disk store | `AgileConfig.Server.Snapshot\` |

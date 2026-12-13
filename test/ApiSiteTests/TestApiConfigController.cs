@@ -63,13 +63,13 @@ public class TestApiConfigController
             ctrl.GetAppConfig("001", new EnvString { Value = "TEST" }));
     }
 
-    private static AgileConfig.Server.Apisite.Controllers.api.ClientConfigController CreateController(
+    private static AgileConfig.Server.Apisite.Controllers.Client.ClientConfigController CreateController(
         INodeSnapshotStore store)
     {
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Headers["Authorization"] = "Basic MDAxOjE=";
 
-        return new AgileConfig.Server.Apisite.Controllers.api.ClientConfigController(store, new Mock<IMeterService>().Object)
+        return new AgileConfig.Server.Apisite.Controllers.Client.ClientConfigController(store, new Mock<IMeterService>().Object)
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext }
         };
