@@ -282,9 +282,9 @@ public class ServiceNodeIntegrationTests
         using var socket = await ConnectAsync(node.Server);
         Assert.AreEqual(release, (await PingAsync(socket)).Data);
 
-        // 1.x registry API, as used by AgileConfig.Client.
+        // 1.x registry API, as used by AgileConfig.Client. It authenticates like the configuration read.
         var serviceId = $"service-{Guid.NewGuid():N}";
-        using var register = await SendJsonAsync(node.Client, HttpMethod.Post, "/api/registercenter", new
+        var registration = new
         {
             serviceId,
             serviceName = "forwarded",
@@ -294,28 +294,43 @@ public class ServiceNodeIntegrationTests
             checkUrl = "",
             alarmUrl = "",
             heartBeatMode = "client"
-        });
+        };
+        foreach (var authorization in new[] { null, AppAuthentication("wrong") })
+        {
+            using var rejected = await SendJsonAsync(node.Client, HttpMethod.Post, "/api/registercenter",
+                registration, authorization);
+            Assert.AreEqual(HttpStatusCode.Forbidden, rejected.StatusCode);
+        }
+
+        using var register = await SendJsonAsync(node.Client, HttpMethod.Post, "/api/registercenter", registration,
+            AppAuthentication());
         Assert.AreEqual(HttpStatusCode.OK, register.StatusCode, await register.Content.ReadAsStringAsync());
         var uniqueId = (await V2ApiSiteTestHost.ReadJsonAsync(register)).GetProperty("uniqueId").GetString();
         Assert.IsFalse(string.IsNullOrEmpty(uniqueId));
         // The clients of the service node are told to reload their service list.
         await AssertRegistryReloadAsync(socket);
 
-        using (var services = await node.Client.GetAsync("/api/registercenter/services"))
+        using (var services = await GetAsync(node.Client, "/api/registercenter/services"))
         {
             Assert.AreEqual(HttpStatusCode.OK, services.StatusCode);
             Assert.IsTrue((await V2ApiSiteTestHost.ReadJsonAsync(services)).EnumerateArray()
                 .Any(x => x.GetProperty("serviceId").GetString() == serviceId));
         }
 
-        using (var online = await node.Client.GetAsync("/api/registercenter/services/online"))
+        using (var online = await GetAsync(node.Client, "/api/registercenter/services/online"))
         {
             Assert.AreEqual(HttpStatusCode.OK, online.StatusCode);
         }
 
         // Heartbeats over the configuration connection are recorded by the management node.
+        using (var anonymous = await SendJsonAsync(management.Client, HttpMethod.Post,
+                   "/api/registercenter/heartbeat", new { uniqueId }))
+        {
+            Assert.AreEqual(HttpStatusCode.Forbidden, anonymous.StatusCode);
+        }
+
         using var direct = await SendJsonAsync(management.Client, HttpMethod.Post, "/api/registercenter/heartbeat",
-            new { uniqueId });
+            new { uniqueId }, AppAuthentication());
         var servicesVersion = (await V2ApiSiteTestHost.ReadJsonAsync(direct)).GetProperty("data").GetString();
         Assert.IsFalse(string.IsNullOrEmpty(servicesVersion));
         await SendAsync(socket, "s:ping:" + uniqueId);
@@ -331,7 +346,7 @@ public class ServiceNodeIntegrationTests
         Assert.AreEqual("0", await ReceiveTextAsync(socket));
 
         using (var unregister = await SendJsonAsync(node.Client, HttpMethod.Delete,
-                   "/api/registercenter/" + uniqueId, new { serviceId }))
+                   "/api/registercenter/" + uniqueId, new { serviceId }, AppAuthentication()))
         {
             Assert.AreEqual(HttpStatusCode.OK, unregister.StatusCode, await unregister.Content.ReadAsStringAsync());
         }
@@ -424,7 +439,8 @@ public class ServiceNodeIntegrationTests
 
         transport.GoOffline();
         using (var register = await SendJsonAsync(node.Client, HttpMethod.Post, "/api/registercenter",
-                   new { serviceId = "offline", serviceName = "offline", ip = "127.0.0.1", port = 8080 }))
+                   new { serviceId = "offline", serviceName = "offline", ip = "127.0.0.1", port = 8080 },
+                   AppAuthentication()))
         {
             Assert.AreEqual(HttpStatusCode.ServiceUnavailable, register.StatusCode);
             Assert.AreEqual(TimeSpan.FromSeconds(2), register.Headers.RetryAfter?.Delta);
@@ -475,7 +491,7 @@ public class ServiceNodeIntegrationTests
         var expected = new Dictionary<string, string>();
         foreach (var path in paths)
         {
-            using var response = await management.Client.GetAsync(path);
+            using var response = await GetAsync(management.Client, path);
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, path);
             expected[path] = await response.Content.ReadAsStringAsync();
         }
@@ -485,18 +501,25 @@ public class ServiceNodeIntegrationTests
         StringAssert.Contains(expected[paths[2]], "\"unhealthy-");
         Assert.DoesNotContain("\"healthy-", expected[paths[2]]);
 
-        // The same answers from the copy, also while the management node cannot be reached.
+        // The same answers from the copy, also while the management node cannot be reached. The credentials are
+        // checked against the snapshot of the service node.
         transport.GoOffline();
         foreach (var path in paths)
         {
-            using var response = await node.Client.GetAsync(path + "/");
+            using var response = await GetAsync(node.Client, path + "/");
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, path);
             Assert.AreEqual("application/json", response.Content.Headers.ContentType?.MediaType, path);
             Assert.AreEqual(expected[path], await response.Content.ReadAsStringAsync(), path);
+
+            using var anonymous = await node.Client.GetAsync(path);
+            Assert.AreEqual(HttpStatusCode.Forbidden, anonymous.StatusCode, path);
+            using var wrongSecret = await GetAsync(node.Client, path, "wrong");
+            Assert.AreEqual(HttpStatusCode.Forbidden, wrongSecret.StatusCode, path);
         }
 
         using (var register = await SendJsonAsync(node.Client, HttpMethod.Post, "/api/registercenter",
-                   new { serviceId = "offline", serviceName = "offline", ip = "127.0.0.1", port = 8080 }))
+                   new { serviceId = "offline", serviceName = "offline", ip = "127.0.0.1", port = 8080 },
+                   AppAuthentication()))
         {
             Assert.AreEqual(HttpStatusCode.ServiceUnavailable, register.StatusCode);
         }
@@ -513,7 +536,7 @@ public class ServiceNodeIntegrationTests
         await AssertRegistryReloadAsync(managementSocket);
         transport.Offline = false;
         await AssertRegistryReloadAsync(socket);
-        using (var services = await node.Client.GetAsync(paths[0]))
+        using (var services = await GetAsync(node.Client, paths[0]))
         {
             var body = await services.Content.ReadAsStringAsync();
             Assert.DoesNotContain("\"healthy-", body);
@@ -579,7 +602,7 @@ public class ServiceNodeIntegrationTests
         {
             Assert.AreEqual(HttpStatusCode.OK, registry.StatusCode);
             Assert.AreEqual($"\"{registryVersion}\"", registry.Headers.ETag?.Tag);
-            using var services = await management.Client.GetAsync("/api/registercenter/services");
+            using var services = await GetAsync(management.Client, "/api/registercenter/services");
             Assert.AreEqual(await services.Content.ReadAsStringAsync(), await registry.Content.ReadAsStringAsync());
         }
 
@@ -687,11 +710,17 @@ public class ServiceNodeIntegrationTests
     }
 
     private static async Task<HttpResponseMessage> SendJsonAsync(HttpClient client, HttpMethod method, string path,
-        object body)
+        object body, AuthenticationHeaderValue authorization = null)
     {
         using var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = authorization;
         if (body != null) request.Content = JsonContent.Create(body);
         return await client.SendAsync(request);
+    }
+
+    private static AuthenticationHeaderValue AppAuthentication(string secret = Secret)
+    {
+        return V2ApiSiteTestHost.BasicAuthentication(AppId, secret);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path,
@@ -720,7 +749,7 @@ public class ServiceNodeIntegrationTests
             port = 8080,
             metaData = new[] { "b", "a" },
             heartBeatMode = "client"
-        });
+        }, AppAuthentication());
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
         return (await V2ApiSiteTestHost.ReadJsonAsync(response)).GetProperty("uniqueId").GetString();
     }

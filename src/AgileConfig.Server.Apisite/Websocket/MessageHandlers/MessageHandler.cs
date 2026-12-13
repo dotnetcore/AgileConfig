@@ -78,7 +78,8 @@ internal class MessageHandler : IMessageHandler
         {
             // Update the heartbeat timestamp for register-center clients. As in 1.13.4, no answer when the
             // heartbeat is not recorded.
-            var (received, servicesVersion) = await ReceiveHeartbeatAsync(message[7..]);
+            var (received, servicesVersion) =
+                await ReceiveHeartbeatAsync(message[7..], request.Headers.Authorization.ToString());
             if (received)
                 await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
                 {
@@ -104,11 +105,11 @@ internal class MessageHandler : IMessageHandler
     ///     management node. While the management node cannot be reached the heartbeat is not recorded and the
     ///     configuration connection stays open.
     /// </summary>
-    private async Task<(bool Received, string ServicesVersion)> ReceiveHeartbeatAsync(string id)
+    private async Task<(bool Received, string ServicesVersion)> ReceiveHeartbeatAsync(string id, string authorization)
     {
         if (_registerCenterService == null)
         {
-            var heartbeat = await _registryForwarder.HeartbeatAsync(id, CancellationToken.None);
+            var heartbeat = await _registryForwarder.HeartbeatAsync(id, authorization, CancellationToken.None);
             return (heartbeat.Status == RegistryHeartbeatStatus.Received, heartbeat.ServicesVersion);
         }
 

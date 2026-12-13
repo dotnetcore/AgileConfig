@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Agile.Config.Protocol;
 using AgileConfig.Server.Application;
 using AgileConfig.Server.Apisite.Controllers.api.Models;
+using AgileConfig.Server.Apisite.Filters;
 using AgileConfig.Server.Apisite.Models.Mapping;
 using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
@@ -13,10 +14,13 @@ using Microsoft.AspNetCore.Mvc;
 namespace AgileConfig.Server.Apisite.Controllers.api;
 
 /// <summary>
-///     Service registration center API.
+///     Service registration center API. Like the configuration read, it authenticates with the appId and secret of
+///     an application (HTTP Basic).
 /// </summary>
 [Route("api/[controller]")]
 [ApiController]
+// Ordered before the [ApiController] model validation filter, so anonymous requests never get a 400.
+[TypeFilter(typeof(AppBasicAuthenticationAttribute), Order = int.MinValue)]
 public class RegisterCenterController : Controller
 {
     private readonly IServiceInstanceManagementService _serviceInstanceManagementService;

@@ -93,8 +93,9 @@ API:
 | The `/RemoteOP/*` endpoints and the HTTP calls between nodes | The authenticated node channel `/nodesync/ws` |
 | Reading configuration from the database for clients, with short-lived caches | The configuration snapshot |
 | The service registry on every node | The service registry on the management node; service nodes answer 1.x service-list reads from an in-memory copy and forward the other registry requests to it |
+| Anonymous access to the 1.x registry API `/api/registercenter` (register, unregister, heartbeat, service lists) | HTTP Basic authentication with the appId and secret of an application, like the configuration read; failures get `403`. Requires an `AgileConfig.Client` version that sends these credentials |
 
-Configuration clients and their protocol are unchanged, including old clients.
+Configuration clients and their protocol are unchanged, and old clients can still read configuration; but old clients call the 1.x registry API without credentials and are rejected.
 
 ## architecture
 ```mermaid
