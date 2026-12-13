@@ -210,6 +210,36 @@ Docker 环境变量示例：`databaseResilience__breakSeconds=10`。已在执行
 - 服务节点在连接时、每次同步后、每隔 `node:syncIntervalSeconds` 秒以及至少每 30 秒上报一次快照版本和客户端数量，所以接口返回的数量可能稍有滞后。
 - 客户端页面通过节点通道查询服务节点上的客户端，并下发刷新和下线操作；管理节点自身的客户端在进程内处理。目标节点不在线或没有响应时，操作直接返回失败。
 
+#### 管理公网入口与客户端内网端口隔离
+
+默认管理和客户端共用 `5000`。`admin_port`、`client_port` 都不配置（或为空）时，完全保留现有 `urls` 配置（含自定义地址、HTTPS）和单端口行为。
+
+配置任意一项后，启用监听所有网卡的独立 HTTP 端口，另一项未配置时默认为 `5000`；端口必须是 `1`–`65535` 的整数。显式端口优先于 `urls`；两个端口相同时只监听一次，不隔离流量。不能同时配置 `Kestrel:Endpoints` 或 `preferHostingUrls=true`，否则启动报错，避免意外开放其他监听入口。双端口隔离请使用独立 Kestrel（可配合反向代理），不要使用 IIS 进程内托管。
+
+| 管理节点监听端口 | 两个端口不同时可访问的内容 |
+| --- | --- |
+| `admin_port`（如 `5000`） | `/ui`、静态资源、管理控制器、`/health/status`；Swagger 仍仅在原有 `preview_mode` 开启时提供 |
+| `client_port`（如 `5001`） | `/ws`；**全部**客户端控制器（v1/v2 已发布配置读取、服务注册、注销、心跳、发现）；`/nodesync/snapshot`、`/nodesync/registry`、`/nodesync/ws`；`/health/live`、`/health/ready` |
+
+请求发往错误端口时，在认证、数据库可用性检查、WebSocket 升级之前返回 `404`。控制器接口按匹配到的控制器归类，不按整个 URL 前缀分流，例如 `/api/config` 仍是管理接口，`/api/config/app/{appId}` 才是内网客户端接口。判断依据是连接的实际本地端口，伪造 `Host` 或转发端口头不能绕过隔离；原有认证仍然生效。
+
+服务节点**只监听 `client_port`**，即使同时配置 `admin_port` 也不监听管理端口；不提供管理页面、管理接口或 `/nodesync/*` 服务端。现有客户端接口、注册转发和健康接口（包括仅报告状态的 `/health/status`）仍在客户端端口可用。`node:upstream` 要指向管理节点的**内网客户端地址**，使用 `pathBase` 时也要包含该路径。
+
+环境变量示例（请使用从当前源码构建的镜像，或包含本功能的发行版本）：
+
+```shell
+# 管理节点
+admin_port=5000
+client_port=5001
+# 服务节点
+client_port=5000
+node__upstream=http://management.internal:5001/
+```
+
+**只有 admin 入口可映射公网**。管理节点的客户端端口和所有服务节点必须通过防火墙、Docker 内网 IP 绑定或 Kubernetes 内部 Service 保持内网访问。公网 HTTPS 反向代理的**全部**流量只能转发到 `admin_port`，不要再按客户端路径转发到内网端口；内网客户端和服务节点使用独立内网入口，并开启 WebSocket 转发。这两个配置项创建 HTTP 监听，HTTPS 请在对应反向代理终止，公网管理连接及经过不可信网络的客户端/同步连接都应使用 HTTPS；端口分离本身不等于防火墙。
+
+Docker 管理容器增加 `-e admin_port=5000 -e client_port=5001`，管理端口可通过 `-p 127.0.0.1:5000:5000` 提供给本机 HTTPS 代理；只有 Docker 网络以外的内网客户端需要时，才将 `5001` **绑定到宿主机内网 IP**。同一 Docker 网络里的服务节点直接使用 `http://admin:5001/`，无需发布这个端口。无需修改 SDK，只需把客户端节点 URL 改为内网客户端端口，不能填写 admin 地址。存活/就绪探针使用客户端端口，管理页面仍在自身来源读取 `/health/status`。
+
 #### 健康检查、状态和指标
 
 | 接口 | 结果 |
@@ -278,7 +308,7 @@ sudo docker run \
 
 完整的部署示例：
 
-- [docker-compose.yml](docker-compose.yml)：一个使用 MySQL 的管理节点和两个服务节点，快照目录挂载数据卷。密码已直接写在文件中，下载后运行 `docker compose up -d` 即可，控制台地址 http://localhost:15000/ui（admin / 123456）。正式部署前请修改其中的密码和节点 token。
+- [docker-compose.yml](docker-compose.yml)：一个使用 MySQL 的双端口管理节点和两个服务节点，快照目录挂载数据卷。管理节点客户端端口只在 Docker 网络内可达，体验用宿主机端口均仅绑定回环地址。运行 `docker compose up -d`，控制台地址 http://localhost:15000/ui（admin / 123456）；本机 SDK 使用 15001/15002，不能使用 15000。正式部署前请修改密码和节点 token，只有 admin 入口可映射公网。
 - [deploy/k8s](deploy/k8s/README.md)：Kubernetes 示例。节点令牌放在 Secret 中，存活和就绪探针分别指向 `/health/live` 和 `/health/ready`，管理节点的快照目录使用 PVC，并说明服务节点使用 `emptyDir` 或持久卷的取舍。
 ### 连接启用 TLS 的 MongoDB（私有 CA / 自签证书）
 已移至 wiki：[连接启用 TLS 的 MongoDB（私有 CA）](https://github.com/dotnetcore/AgileConfig/wiki/MongoDB-TLS-with-private-CA)。

@@ -5,6 +5,9 @@
 #
 # - admin: 管理节点，连接数据库，提供控制台、管理 API 和服务注册中心
 # - node1 / node2: 服务节点，无数据库，从 admin 同步配置，只为客户端提供配置
+# - 仅 admin 入口可映射公网；客户端/同步端口保持内网。体验端口仅绑定 localhost。
+# - Only the admin entry point may be public. Trial host mappings bind to loopback.
+# - Local SDK nodes: http://localhost:15001,http://localhost:15002 (not port 15000).
 #
 # 注意：以下密码仅用于本地体验，正式部署前请务必修改。
 # Note: the passwords below are for local trial only. Change them before any real deployment.
@@ -28,8 +31,12 @@ services:
     image: kklldog/agile_config:latest
     restart: unless-stopped
     ports:
-      - "15000:5000"
+      - "127.0.0.1:15000:5000"
+    expose:
+      - "5001"
     environment:
+      admin_port: "5000"
+      client_port: "5001"
       db__provider: mysql
       db__conn: "database=agileconfig;data source=mysql;User Id=root;password=agileconfig_mysql_pwd;port=3306"
       saPassword: "123456"
@@ -45,10 +52,11 @@ services:
     image: kklldog/agile_config:latest
     restart: unless-stopped
     ports:
-      - "15001:5000"
+      - "127.0.0.1:15001:5000"
     environment:
+      client_port: "5000"
       node__id: node1
-      node__upstream: http://admin:5000/
+      node__upstream: http://admin:5001/
       node__token: agileconfig_node_token_change_me
     volumes:
       - node1-snapshot:/app/data/snapshot
@@ -59,10 +67,11 @@ services:
     image: kklldog/agile_config:latest
     restart: unless-stopped
     ports:
-      - "15002:5000"
+      - "127.0.0.1:15002:5000"
     environment:
+      client_port: "5000"
       node__id: node2
-      node__upstream: http://admin:5000/
+      node__upstream: http://admin:5001/
       node__token: agileconfig_node_token_change_me
     volumes:
       - node2-snapshot:/app/data/snapshot

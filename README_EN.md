@@ -173,6 +173,36 @@ How a service node syncs:
 - A service node reports its snapshot version and client count when it connects, after each sync, every `node:syncIntervalSeconds` seconds and at least every 30 seconds, so counts in the API may lag slightly.
 - The clients page lists the clients of service nodes and sends reload and offline actions to them over the node channel; clients of the management node are handled in process. If the target node is not connected or does not answer, the action fails at once.
 
+#### Separate public administration and private client traffic
+
+By default both use port `5000`. Leave `admin_port` and `client_port` empty to keep the existing `urls` configuration (including custom addresses/HTTPS) and single-port behavior unchanged.
+
+Set either option to enable explicit HTTP listeners on all interfaces; the omitted port defaults to `5000`. Values must be integers from `1` to `65535`. Explicit ports override `urls`; equal ports share one listener without traffic isolation. They cannot be combined with `Kestrel:Endpoints` or `preferHostingUrls=true` (startup fails rather than opening unintended listeners). For two-port isolation use standalone Kestrel, optionally behind a reverse proxy, not IIS in-process hosting.
+
+| Management node listener | Available routes when ports differ |
+| --- | --- |
+| `admin_port` (e.g. `5000`) | `/ui`, static assets, management controllers, `/health/status`, Swagger only when `preview_mode` already enables it |
+| `client_port` (e.g. `5001`) | `/ws`; **all** client controllers (v1/v2 published configuration, service registration, unregistration, heartbeat and discovery); `/nodesync/snapshot`, `/nodesync/registry`, `/nodesync/ws`; `/health/live`, `/health/ready` |
+
+Requests on the wrong listener return `404`, before authentication, database checks or WebSocket upgrades. Controller endpoints are classified by the matched controller, not by broad URL prefixes: for example, `/api/config` stays administrative while `/api/config/app/{appId}` is private. Isolation uses the connection's actual local port, never `Host` or forwarded-port headers. Existing authentication is still required.
+
+A service node opens **only** `client_port`, even if `admin_port` is also set. It never hosts the console, management APIs or `/nodesync/*`. Its existing client APIs, registry forwarding and health endpoints (including its status-only `/health/status`) remain available on its client listener. Set `node:upstream` to the management node's **private client address**, including `pathBase` if used.
+
+Example environment variables (use an image built from source or a release containing this feature):
+
+```shell
+# Management node
+admin_port=5000
+client_port=5001
+# Service node
+client_port=5000
+node__upstream=http://management.internal:5001/
+```
+
+Only the **admin** entry point may be mapped to the public network. Keep the management node's client listener and every service node private using firewall rules, private Docker bindings or internal Kubernetes Services. A public HTTPS reverse proxy must forward **all** its traffic only to `admin_port`; do not route client paths to the private listener on that public proxy. Private clients and service nodes use a separate internal entry point, with WebSocket forwarding enabled. Terminate HTTPS at the appropriate proxy when using these HTTP port options; protect both the public administration connection and any untrusted client/sync connection. Port separation alone is not a firewall.
+
+For Docker, add `-e admin_port=5000 -e client_port=5001` to the management container, map its admin port to a local HTTPS proxy (e.g. `-p 127.0.0.1:5000:5000`), and publish `5001` **only on a private host IP** if clients outside the Docker network need it. Service containers on the same Docker network can use `http://admin:5001/` without publishing that port. SDK changes are unnecessary: configure their node URLs with the private client ports, never the admin URLs. Point liveness/readiness probes to client ports; the admin UI continues reading `/health/status` from its own origin.
+
 #### Behavior during outages
 
 | Unavailable | Configuration clients | Admin console and management API | Service registry |
@@ -245,7 +275,7 @@ sudo docker run \
 
 List all nodes in the clients' node setting. Complete samples:
 
-- [docker-compose.yml](docker-compose.yml): a management node with MySQL and two service nodes, with snapshot volumes. Passwords are written directly in the file, so just run `docker compose up -d` and open http://localhost:15000/ui (admin / 123456). Change the passwords and node token before any real deployment.
+- [docker-compose.yml](docker-compose.yml): a split-port management node with MySQL and two service nodes, with snapshot volumes. The management client port is Docker-internal; trial host mappings bind only to loopback. Run `docker compose up -d` and open http://localhost:15000/ui (admin / 123456); local SDK clients use ports 15001/15002, not 15000. Change passwords and the node token before any real deployment; only publish the admin entry point publicly.
 - [deploy/k8s](deploy/k8s/README.md): Kubernetes manifests with the token in a Secret, liveness and readiness probes, a PVC for the management node and the choice between `emptyDir` and persistent volumes for service nodes.
 
 #### Connect to MongoDB with a private CA (self-signed certificate)

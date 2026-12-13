@@ -4,7 +4,7 @@ A minimal example of an AgileConfig 2.0 deployment: one management node and a sc
 
 | File | Contents |
 |---|---|
-| `management.yaml` | Management node: Deployment (1 replica, `Recreate`), PVC for the snapshot directory, Service `agileconfig-management` |
+| `management.yaml` | Management node: Deployment (1 replica, `Recreate`), PVC for the snapshot directory, admin Service `agileconfig-management`, private client/sync Service `agileconfig-management-client` |
 | `service-node.yaml` | Service nodes: Deployment (2 replicas, scale as needed), `emptyDir` snapshot directory, Service `agileconfig-node` |
 | `secret.example.yaml` | Shape of the Secret `agileconfig` (node token, console password, database connection) |
 | `kustomization.yaml` | Applies the two workloads into the namespace `agileconfig` |
@@ -25,11 +25,15 @@ kubectl -n agileconfig create secret generic agileconfig \
 kubectl apply -k deploy/k8s
 ```
 
-Pin the image to a release instead of `latest` by changing `newTag` in `kustomization.yaml`, for example `v-2.0.0`.
+Pin the image to a release containing `admin_port` / `client_port` support instead of `latest` by changing `newTag` in `kustomization.yaml`, or build the current source.
 
 - Console and management API: Service `agileconfig-management`, path `/ui`. Expose it with an Ingress or `kubectl -n agileconfig port-forward svc/agileconfig-management 5000:5000`.
-- Configuration clients: Service `agileconfig-node`. Clients can also list both Services in their `nodes` setting; the management node serves clients too.
+- Configuration clients: private Service `agileconfig-node:5000`. Clients can also use `agileconfig-management-client:5001`; never put the admin Service in their `nodes` setting. Service nodes use `http://agileconfig-management-client:5001/` as their upstream.
 - The service registry runs on the management node. Service nodes serve the same registry API as every node of 1.13.4: 1.x service-list reads are answered from an in-memory copy (also while the management node cannot be reached), the other requests are forwarded to the management node (`503` while it cannot be reached), so registry clients can use the `agileconfig-node` Service like configuration clients.
+
+The management pod sets `admin_port=5000` and `client_port=5001`. Only `agileconfig-management` may be exposed publicly, via an HTTPS Ingress that forwards all paths to its **admin** port. Keep `agileconfig-management-client` and `agileconfig-node` as internal ClusterIP Services; use network policies/firewalls to restrict access. Do not route client or `/nodesync/*` paths from a public Ingress to either private Service. The admin port serves `/health/status` for the console; the client port serves `/health/live` and `/health/ready` for probes. Service pods only listen on `client_port=5000`, never an admin port or a node-sync server.
+
+Explicit ports create HTTP listeners. Terminate TLS at the appropriate public/private proxy for untrusted networks and enable WebSocket forwarding on the private entry point. With both port settings omitted the original `urls` behavior is retained; equal ports deliberately disable traffic isolation.
 
 ## Node token
 
@@ -51,7 +55,7 @@ Ids must differ between nodes. Do not give the replicas of a Deployment one fixe
 | liveness | `/health/live` | The process is running. Never depends on the database or the management node. |
 | readiness | `/health/ready` | A configuration snapshot is loaded and not stale, so the pod can serve clients. |
 
-A management node whose database is unavailable stays ready as long as it has a snapshot: clients keep reading configuration, publishing is refused with 503 until the database is back.
+Both probes target the **client** container port, not the admin Service. A management node whose database is unavailable stays ready as long as it has a snapshot: clients keep reading configuration, publishing is refused with 503 until the database is back.
 
 ## Snapshot directory
 

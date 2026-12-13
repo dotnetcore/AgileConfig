@@ -52,6 +52,7 @@ public class Program
         return WebHost.CreateDefaultBuilder(args).ConfigureLogging((context, builder) => { AddOtlpLogging(builder); }
             )
             .UseConfiguration(Global.Config)
+            .ConfigureKestrel(ListenerPorts.ConfigureKestrel)
             .UseStartup<Startup>();
     }
 

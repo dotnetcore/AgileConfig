@@ -81,6 +81,14 @@ flowchart LR
 | `node:syncIntervalSeconds` | 两者 | 30 | 管理节点核对数据库 / 服务节点核对管理节点的间隔，必须 > 0。 |
 | `node:snapshotMaxStaleSeconds` | 服务节点 | 0（不限） | 与管理节点失联超过此时长后，快照视为过期：`/health/ready` 和客户端读取返回 503。 |
 
+### 4.2 管理端口与客户端端口（`ListenerPorts`）
+
+`admin_port` / `client_port` 都为空时沿用 `urls`，默认共用 5000。配置任一项后覆盖 `urls`，另一项缺省为 5000；相同端口共用监听，不同端口双向隔离。端口范围 1–65535；显式端口不能与 `Kestrel:Endpoints` 或 `preferHostingUrls=true` 混用。显式模式使用独立 Kestrel HTTP 监听，HTTPS 由对应反向代理提供。
+
+`PortIsolationMiddleware` 在 `UsePathBase`、`UseRouting` 之后、所有可短路响应的业务中间件之前，按 `Connection.LocalPort` 和匹配到的 `ControllerActionDescriptor` 判断：`Controllers.Client` 及其子命名空间属于客户端，其余控制器属于管理。`/ws`、`/nodesync/*`、`/health/live`、`/health/ready` 也属于客户端；管理 UI 使用的 `/health/status` 属于管理。错误端口返回 404，不依赖可伪造的 Host/转发头。客户端端口不会执行 UI、静态文件、Swagger 中间件；CORS 预检也经过同样隔离。
+
+服务节点只监听客户端端口，保留客户端控制器、注册转发、WebSocket 和健康接口（含 `/health/status`），不提供 `/nodesync/*` 服务端。`node:upstream` 指向管理节点的私网客户端端口，节点同步、注册转发共用它。认证、快照和角色边界不变。部署时只有 admin 入口可映射公网；客户端端口仍须由防火墙/内网 Service 保护，公网代理不能将客户端路径转发到该内网端口。
+
 ## 5. 配置快照
 
 代码：`src/AgileConfig.Server.Snapshot/`（独立项目，不依赖数据层）。

@@ -41,9 +41,15 @@ spec:
         - name: agileconfig
           image: kklldog/agile_config:latest
           ports:
-            - name: http
+            - name: admin
               containerPort: 5000
+            - name: client
+              containerPort: 5001
           env:
+            - name: admin_port
+              value: "5000"
+            - name: client_port
+              value: "5001"
             - name: db__provider
               valueFrom:
                 secretKeyRef:
@@ -75,14 +81,14 @@ spec:
           livenessProbe:
             httpGet:
               path: /health/live
-              port: http
+              port: client
             initialDelaySeconds: 10
             periodSeconds: 10
           # A configuration snapshot is loaded, so clients can be served.
           readinessProbe:
             httpGet:
               path: /health/ready
-              port: http
+              port: client
             periodSeconds: 5
           resources:
             requests:
@@ -93,7 +99,7 @@ spec:
           persistentVolumeClaim:
             claimName: agileconfig-management-snapshot
 ---
-# The console, the management API and the upstream address of the service nodes.
+# The console and management API. Only this Service may be exposed through a public Ingress.
 apiVersion: v1
 kind: Service
 metadata:
@@ -106,6 +112,24 @@ spec:
     app.kubernetes.io/name: agileconfig
     app.kubernetes.io/component: management
   ports:
-    - name: http
+    - name: admin
       port: 5000
-      targetPort: http
+      targetPort: admin
+---
+# Private client APIs and node sync. Never expose this Service through a public Ingress/LoadBalancer.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agileconfig-management-client
+  labels:
+    app.kubernetes.io/name: agileconfig
+    app.kubernetes.io/component: management
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: agileconfig
+    app.kubernetes.io/component: management
+  ports:
+    - name: client
+      port: 5001
+      targetPort: client

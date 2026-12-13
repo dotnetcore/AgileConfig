@@ -156,10 +156,15 @@ For environment variables, replace `:` with `__`, for example
 | `node:syncIntervalSeconds` | Periodic snapshot check interval; default 30, must be positive. |
 | `node:snapshotMaxStaleSeconds` | Service-node snapshot staleness limit; default 0 means unlimited. |
 | `saPassword`, `JwtSetting:*`, `SSO:*` | Initial administrator password, token settings, and optional SSO. |
+| `admin_port`, `client_port` | Optional HTTP listeners. Both empty preserve `urls`; set either to override it, with the omitted port defaulting to 5000. Different ports isolate management from client/sync/probe traffic. Service nodes listen only on the client port; only admin may be public. |
 | `urls`, `pathBase`, `otlp:*` | Listening addresses, reverse-proxy base path, and optional telemetry. |
 
 Use HTTPS for node synchronization on untrusted networks, restrict admin access,
 and persist database/snapshot volumes. Do not expose trial credentials publicly.
+With split ports, `node:upstream` and SDK node URLs use private client addresses;
+health probes use the client port and the management UI reads `/health/status` on
+the admin port. The Compose sample keeps sync Docker-internal and host mappings
+on loopback; the Kubernetes sample separates admin and private client Services.
 
 ### Confirm the server is usable
 
