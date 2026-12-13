@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using AgileConfig.Server.Apisite.Models.Mapping;
+using AgileConfig.Server.Apisite.Controllers.api.v2.Models;
 using AgileConfig.Server.Data.Abstraction;
 using AgileConfig.Server.IService;
 using AgileConfig.Server.Snapshot;
@@ -113,7 +113,7 @@ public sealed class NodeSyncMiddleware(
 
     /// <summary>
     ///     The service list for the copy kept by service nodes, read from the database: the body of
-    ///     <c>GET /api/registercenter/services</c> with its version as ETag (304 when <c>If-None-Match</c> matches).
+    ///     <c>GET /api/v2/service-instances</c> with its ETag (304 when <c>If-None-Match</c> matches).
     /// </summary>
     private async Task RegistryAsync(HttpContext context)
     {
@@ -128,7 +128,7 @@ public sealed class NodeSyncMiddleware(
         {
             var services = await context.RequestServices.GetRequiredService<IServiceInfoService>()
                 .GetAllServiceInfoAsync();
-            list = ServiceRegistryList.From(services.Select(x => x.ToApiServiceInfoVM()));
+            list = ServiceRegistryList.From(services.Select(x => x.ToV2ListItem()));
         }
         catch (DatabaseUnavailableException)
         {
@@ -136,18 +136,16 @@ public sealed class NodeSyncMiddleware(
             return;
         }
 
-        var etag = new EntityTagHeaderValue($"\"{list.Version}\"");
-        context.Response.GetTypedHeaders().ETag = etag;
-        var ifNoneMatch = context.Request.GetTypedHeaders().IfNoneMatch;
-        if (ifNoneMatch.Any(x => x.Equals(EntityTagHeaderValue.Any) || x.Compare(etag, false)))
+        context.Response.Headers.ETag = list.ETag;
+        if (ServiceRegistryList.MatchesIfNoneMatch(context.Request, list.ETag))
         {
             context.Response.StatusCode = StatusCodes.Status304NotModified;
             return;
         }
 
         context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.ContentLength = list.All.Length;
-        await context.Response.Body.WriteAsync(list.All, context.RequestAborted);
+        context.Response.ContentLength = list.Payload.Length;
+        await context.Response.Body.WriteAsync(list.Payload, context.RequestAborted);
     }
 
     private static void RegistryUnavailable(HttpContext context)

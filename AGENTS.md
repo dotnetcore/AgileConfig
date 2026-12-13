@@ -45,7 +45,7 @@ All nodes serve configuration clients and authenticate them from a snapshot,
 not from the database. Snapshots are kept in memory and on disk. Service nodes
 sync through `/nodesync/snapshot` and `/nodesync/ws`, with periodic checks as a
 fallback. The registry is owned by the management node: service nodes answer
-1.x service-list reads from an in-memory replica and forward other registry
+service-list reads (1.x and v2) from an in-memory replica and forward other registry
 requests to the management node.
 
 Preserve these boundaries:
@@ -187,7 +187,7 @@ All paths below are relative to `src`.
 | Area | Entry points |
 | --- | --- |
 | Host, dependency injection, role selection, middleware | `AgileConfig.Server.Apisite\Program.cs`, `Startup.cs` |
-| Admin/management and client APIs | `AgileConfig.Server.Apisite\Controllers\`; REST APIs under `Controllers\api\` (v2 under `api\v2\`); SDK-facing endpoints authenticated with app Basic auth (`/api/config/app/{appId}`, `/api/registercenter`) under `Controllers\Client\` |
+| Admin/management and client APIs | `AgileConfig.Server.Apisite\Controllers\`; REST APIs under `Controllers\api\` (v2 under `api\v2\`); SDK-facing endpoints authenticated with app Basic auth under `Controllers\Client\` (`/api/config/app/{appId}`, `/api/registercenter`; v2 `published-configurations` and `/api/v2/service-instances/*` under `Client\v2\`) |
 | Use-case orchestration | `AgileConfig.Server.Application\` |
 | Domain services and contracts | `AgileConfig.Server.Service\`, `AgileConfig.Server.IService\` |
 | Snapshot model, serialization, disk store | `AgileConfig.Server.Snapshot\` |
