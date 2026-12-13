@@ -173,7 +173,7 @@ flowchart LR
 | 位置 | 用途 |
 |---|---|
 | `AppBasicAuthService` | 客户端应用鉴权 |
-| `Controllers/api/ClientConfigController` | 1.x 客户端 REST 读取 `api/config/app/...` |
+| `Controllers/Client/ClientConfigController` | 1.x 客户端 REST 读取 `api/config/app/...` |
 | `PublishedConfigurationQueryService`（Application） | v2 `published-configurations` |
 | `WebsocketHandlerMiddleware` 握手、`MessageHandler` / `OldMessageHandler` | `/ws` 鉴权与版本检查 |
 | `V2EnvironmentFilterAttribute`、`EnvQueryStringBinder` | 环境校验 |
@@ -241,7 +241,7 @@ flowchart LR
 | 节点同步（Options、Middleware、Hub、Client、Transport、Status、Directory、注册中心转发） | `src/AgileConfig.Server.Apisite/NodeSync/` |
 | 健康检查与 503 | `src/AgileConfig.Server.Apisite/DatabaseAvailabilityMiddleware.cs` |
 | 数据库初始化 / 维护 / 熔断 | `Apisite/DatabaseMaintenanceService.cs`、`InitService`、`Data.Abstraction/DatabaseCircuitBreaker.cs`、`Data.Repository.Selector/DatabaseCircuitRegistry.cs` |
-| 客户端读取 | `Controllers/api/ClientConfigController.cs`、`Application/Configurations/PublishedConfigurationQueryService.cs`、`Websocket/` |
+| 客户端读取 | `Controllers/Client/ClientConfigController.cs`、`Application/Configurations/PublishedConfigurationQueryService.cs`、`Websocket/` |
 | 指标 | `Apisite/Metrics/MeterService.cs` |
 | 应用层 / v2 API | `docs/application-layer.md`、`docs/api-v2.md` |
 | 部署示例 | `docker-compose.yml`（MySQL + 管理节点 `admin` + 服务节点 `node1`、`node2`）、`deploy/k8s/`（management.yaml、service-node.yaml、secret 示例） |

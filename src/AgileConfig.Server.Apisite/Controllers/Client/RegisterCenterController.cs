@@ -11,7 +11,7 @@ using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
 using Microsoft.AspNetCore.Mvc;
 
-namespace AgileConfig.Server.Apisite.Controllers.api;
+namespace AgileConfig.Server.Apisite.Controllers.Client;
 
 /// <summary>
 ///     Service registration center API. Like the configuration read, it authenticates with the appId and secret of
