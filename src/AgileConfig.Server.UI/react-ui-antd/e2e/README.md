@@ -28,7 +28,7 @@ To avoid downloading build-stage images on a slow network, optionally test an
 existing image, for example the project's official Aliyun release:
 
 ```powershell
-$env:E2E_IMAGE = "registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc2"
+$env:E2E_IMAGE = "registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc3"
 npm run test:e2e:docker
 Remove-Item Env:E2E_IMAGE
 ```

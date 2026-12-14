@@ -10,15 +10,15 @@
 > 面向 AI 编程助手的快速指南：项目用途、架构、安装运行、构建测试命令和代码导航。
 
 > [!IMPORTANT]
-> 🎉 **AgileConfig 2.0.0-rc2 已发布！** Docker 镜像 tag：**`v-2.0.0-rc2`**
+> 🎉 **AgileConfig 2.0.0-rc3 已发布！** Docker 镜像 tag：**`v-2.0.0-rc3`**
 >
 > ```shell
-> docker pull kklldog/agile_config:v-2.0.0-rc2
+> docker pull kklldog/agile_config:v-2.0.0-rc3
 > # 国内镜像
-> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc2
+> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0-rc3
 > ```
 >
-> 2.0 是不兼容的大版本，不提供从 1.x 升级的路径，见 [2.0.0 不兼容变更](#200-不兼容变更) 和 [发布说明](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0-rc2)。
+> 2.0 是不兼容的大版本，不提供从 1.x 升级的路径，见 [2.0.0 不兼容变更](#200-不兼容变更) 和 [发布说明](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0-rc3)。
 
 
 
