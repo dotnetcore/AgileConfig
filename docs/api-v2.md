@@ -117,8 +117,17 @@ management node cannot be reached. An invalid `status` and every other `service-
 
 ### Adapting the client SDK
 
-The changes the AgileConfig.Client SDK needs to use v2 are local to the code that builds the requests; its models,
-configuration, WebSocket handling and version comparisons stay as they are:
+To discover whether a node supports the v2 client HTTP endpoints, offer `agileconfig.v2` in the
+`Sec-WebSocket-Protocol` header of the existing `/ws` handshake. After authenticating, the node selects that
+exact, case-sensitive token if it appears anywhere in the offered list. If the header is absent or contains
+only other tokens, the node still accepts the connection without selecting a subprotocol.
+
+In .NET, call `socket.Options.AddSubProtocol("agileconfig.v2")` before `ConnectAsync`. After each successful
+connection, use v2 HTTP requests for that node if `socket.SubProtocol == "agileconfig.v2"`; otherwise use the
+1.x endpoints. This signals an HTTP API capability, not a server release version. No probe or hello frame is
+needed, and the WebSocket messages and `/nodesync/ws` are unchanged.
+
+When v2 is selected, adapt the HTTP requests as follows:
 
 1. **Configuration load** (`ConfigClient.Load`): request
    `api/v2/applications/{appId}/environments/{env}/published-configurations`, using `DEV` when no environment is

@@ -89,6 +89,20 @@ public class PortIsolationIntegrationTests
     }
 
     [TestMethod]
+    public async Task ClientWebSocket_SelectsV2OnlyWhenOffered()
+    {
+        using var host = StartManagement(null, null);
+        await SeedAsync(host);
+        var address = host.Client.BaseAddress;
+        const string v2 = "agileconfig.v2";
+        await AssertWebSocketAsync(address, "ws");
+        await AssertWebSocketAsync(address, "ws", null, "AGILECONFIG.V2", "agileconfig.v20");
+        await AssertWebSocketAsync(address, "ws", v2, v2);
+        await AssertWebSocketAsync(address, "ws", v2, "other", v2, "another");
+        await AssertWebSocketAsync(address, "nodesync/ws", null, v2);
+    }
+
+    [TestMethod]
     [DataRow("", true)]
     [DataRow("/agile", false)]
     public async Task SplitPorts_IsolateControllersMiddlewareAndWebSockets(string pathBase, bool preview)
@@ -343,11 +357,14 @@ public class PortIsolationIntegrationTests
         return socket;
     }
 
-    private static async Task AssertWebSocketAsync(Uri address, string path)
+    private static async Task AssertWebSocketAsync(Uri address, string path, string expectedProtocol = null,
+        params string[] offeredProtocols)
     {
         using var socket = Socket();
+        foreach (var protocol in offeredProtocols) socket.Options.AddSubProtocol(protocol);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await socket.ConnectAsync(new UriBuilder(new Uri(address, path)) { Scheme = "ws" }.Uri, timeout.Token);
+        Assert.AreEqual(expectedProtocol, socket.SubProtocol);
         if (path == "ws")
             await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes("c:ping")),
                 WebSocketMessageType.Text, true, timeout.Token);

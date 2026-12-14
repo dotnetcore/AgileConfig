@@ -19,6 +19,7 @@ namespace AgileConfig.Server.Apisite.Websocket;
 
 public class WebsocketHandlerMiddleware
 {
+    private const string ClientApiV2Protocol = "agileconfig.v2";
     private readonly ILogger _logger;
     private readonly RequestDelegate _next;
     private readonly IWebsocketCollection _websocketCollection;
@@ -76,7 +77,9 @@ public class WebsocketHandlerMiddleware
                 context.Request.Query.TryGetValue("client_tag", out var tag);
                 if (!string.IsNullOrEmpty(tag)) tag = HttpUtility.UrlDecode(tag);
 
-                var webSocket = await context.WebSockets.AcceptWebSocketAsync();
+                var protocol = context.WebSockets.WebSocketRequestedProtocols.Contains(ClientApiV2Protocol, StringComparer.Ordinal)
+                    ? ClientApiV2Protocol : null;
+                var webSocket = await context.WebSockets.AcceptWebSocketAsync(protocol);
 
                 var clientIp = GetRemoteIp(context.Request);
                 var client = new WebsocketClient
