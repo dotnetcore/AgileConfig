@@ -13,40 +13,57 @@ services:
   admin:
     build:
       context: ../../../../..
-    image: agileconfig-e2e:local
+    image: ${E2E_IMAGE:-agileconfig-e2e:local}
     ports:
-      - "15100:5000"
+      - "127.0.0.1::5000"
     environment:
       saPassword: e2e-admin-password
       db__provider: mysql
       db__conn: "database=agileconfig;data source=mysql;User Id=root;password=e2e-mysql-password;port=3306"
       node__token: e2e-node-token
+      node__id: e2e-management
+      node__syncIntervalSeconds: 2
+      node__snapshotDir: /snapshots
+      serviceUnhealthInterval: 600
       otlp__logs__endpoint: ""
       otlp__traces__endpoint: ""
       otlp__metrics__endpoint: ""
+    volumes:
+      - admin-snapshot:/snapshots
     depends_on:
       mysql:
         condition: service_healthy
 
   node1:
-    image: agileconfig-e2e:local
+    image: ${E2E_IMAGE:-agileconfig-e2e:local}
     ports:
-      - "15101:5000"
+      - "127.0.0.1::5000"
     environment: &service-node-environment
       node__upstream: http://admin:5000/
       node__token: e2e-node-token
+      node__syncIntervalSeconds: 2
+      node__snapshotDir: /snapshots
       otlp__logs__endpoint: ""
       otlp__traces__endpoint: ""
       otlp__metrics__endpoint: ""
+    volumes:
+      - node1-snapshot:/snapshots
     depends_on:
       admin:
         condition: service_started
 
   node2:
-    image: agileconfig-e2e:local
+    image: ${E2E_IMAGE:-agileconfig-e2e:local}
     ports:
-      - "15102:5000"
+      - "127.0.0.1::5000"
     environment: *service-node-environment
+    volumes:
+      - node2-snapshot:/snapshots
     depends_on:
       admin:
         condition: service_started
+
+volumes:
+  admin-snapshot:
+  node1-snapshot:
+  node2-snapshot:
