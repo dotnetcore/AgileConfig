@@ -18,7 +18,11 @@
 > docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0
 > ```
 >
-> 2.0 requires a fresh installation. If you run 1.x, pin your current image version instead of using `latest`. See [2.0.0 breaking changes](#200-breaking-changes) and the [release notes](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0).
+
+> [!WARNING]
+> **Before upgrading to 2.0, take a full database backup and verify that you can restore it.**
+>
+> Single-node 1.13.x deployments may be able to reuse the existing database. Multi-node deployments do not support in-place rolling upgrades. If you stay on 1.x, pin your current image version instead of using `latest`. See [2.0.0 breaking changes](#200-breaking-changes) and the [release notes](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0).
 
 
 
@@ -83,13 +87,19 @@ API:
 
 ### 2.0.0 breaking changes
 
-2.0.0 is a new major version. **There is no upgrade or migration path from 1.x**: deploy 2.0.0 as a new installation.
+> [!WARNING]
+> **Stop all 1.x nodes, take full backups of the main database and any separate environment databases, and verify that you can restore them.**
+> Version 2.0 updates built-in role permissions at startup. Test the upgrade on a restored copy first. To roll back, stop 2.0, restore the pre-upgrade backups, then restart the previous version.
+
+- **Single-node 1.13.x**: You can try reusing the existing database. Keep your database settings, remove `adminConsole` and `cluster`, and leave `node:upstream` unset. Only the 1.13.4 to 2.0.0 upgrade on SQLite has been verified without a schema migration script. Test other versions and database providers in a non-production environment first.
+- **Multi-node 1.13.x**: Rolling upgrades are not supported with the old topology. Redeploy with one management node connected to the database and service nodes without direct database access.
+- **Earlier 1.x versions**: We recommend a fresh installation of 2.0.0.
 
 | Removed in 2.0.0 | Replaced by |
 | --- | --- |
 | Several nodes connected to the same database (`adminConsole=false` nodes) | One management node with the database, plus service nodes without a database (`node:upstream`) |
 | The `adminConsole` and `cluster` settings, and nodes registering their own address at startup | The role is decided by `node:upstream`; the admin console is always on the management node |
-| Adding and removing nodes by hand: console, `POST`/`DELETE /api/node`, `POST`/`DELETE /api/v2/nodes`, the node add/delete permissions, the `agc_server_node` table | A read-only node list of the management node and the service nodes connected to it |
+| Adding and removing nodes by hand: console, `POST`/`DELETE /api/node`, `POST`/`DELETE /api/v2/nodes`, the node add/delete permissions | A read-only list of the management node and connected service nodes. Version 2.0 no longer uses `agc_server_node`. You do not need to drop this table when reusing a database |
 | The `/RemoteOP/*` endpoints and the HTTP calls between nodes | The authenticated node channel `/nodesync/ws` |
 | Reading configuration from the database for clients, with short-lived caches | The configuration snapshot |
 | The service registry on every node | The service registry on the management node; service nodes answer service-list reads (1.x and v2) from an in-memory copy and forward the other registry requests to it |
