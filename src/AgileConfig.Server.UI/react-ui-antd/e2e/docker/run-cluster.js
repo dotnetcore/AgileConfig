@@ -42,6 +42,7 @@ async function main() {
       '--test-reporter=spec', '--test-reporter-destination=stdout',
       '--test-reporter=junit', `--test-reporter-destination=${path.join(results, 'results.xml')}`,
       path.join(__dirname, 'cluster.test.js'),
+      path.join(__dirname, 'request.test.cjs'),
     ], 900_000);
   } finally {
     // Capture diagnostics even when startup or a scenario fails, before removing our project.

@@ -44,18 +44,27 @@ async function eventually(label, check, timeout = 60_000) {
 }
 
 async function request(node, route, { method = 'GET', headers = {}, body, status = 200 } = {}) {
-  const response = await fetch(`${urls[node]}${route}`, {
-    method,
-    headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(10_000),
-  });
-  const text = await response.text();
-  assert.equal(response.status, status, `${method} ${node}${route}: ${text.slice(0, 500)}`);
-  return {
-    headers: response.headers,
-    body: text && response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text,
-  };
+  // AbortSignal.timeout() uses an unref'ed timer. Keep node:test alive through the body read.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => {
+    controller.abort(new DOMException(`Timed out: ${method} ${node}${route}`, 'TimeoutError'));
+  }, 10_000);
+  try {
+    const response = await fetch(`${urls[node]}${route}`, {
+      method,
+      headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    assert.equal(response.status, status, `${method} ${node}${route}: ${text.slice(0, 500)}`);
+    return {
+      headers: response.headers,
+      body: text && response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 let adminHeaders;
