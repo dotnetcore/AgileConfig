@@ -68,7 +68,10 @@ ports, and dedicated snapshot volumes. Tests are serial because lifecycle
 scenarios stop/recreate shared nodes. Service identities are generated and persisted,
 not hardcoded; polling is accelerated to two seconds in this test topology.
 Assertions poll observed state with bounded deadlines rather than assuming a
-fixed startup delay. Negative notification checks use a bounded 2.5-second
+fixed startup delay. Polling retries failed assertions, failed connections and
+read-only requests that exceed their 10-second deadline (a request sent before a
+container listens can stay unanswered); requests that change state are never
+retried. Negative notification checks use a bounded 2.5-second
 observation window.
 
 The runner removes its containers, volumes and built image in `finally`, including
