@@ -26,6 +26,22 @@ function discoverPorts(names = ['admin', 'node1', 'node2']) {
   }
 }
 
+class RequestTimeoutError extends Error {
+  constructor(method, node, route, timeout) {
+    super(`Timed out after ${timeout} ms: ${method} ${node}${route}`);
+    this.name = 'RequestTimeoutError';
+    this.method = method;
+  }
+}
+
+const readOnlyMethods = new Set(['GET', 'HEAD']);
+
+function retryable(error) {
+  return error instanceof assert.AssertionError ||
+    (error instanceof TypeError && error.message === 'fetch failed') ||
+    (error instanceof RequestTimeoutError && readOnlyMethods.has(error.method));
+}
+
 async function eventually(label, check, timeout = 60_000) {
   const deadline = Date.now() + timeout;
   let lastError;
@@ -34,8 +50,7 @@ async function eventually(label, check, timeout = 60_000) {
       return await check();
     } catch (error) {
       // Only observations are retried, never mutations. Include the last failure in diagnostics.
-      if (!(error instanceof assert.AssertionError) &&
-          !(error instanceof TypeError && error.message === 'fetch failed')) throw error;
+      if (!retryable(error)) throw error;
       lastError = error;
     }
     await delay(250);
@@ -43,12 +58,14 @@ async function eventually(label, check, timeout = 60_000) {
   throw new Error(`Timed out: ${label}`, { cause: lastError });
 }
 
-async function request(node, route, { method = 'GET', headers = {}, body, status = 200 } = {}) {
+async function request(node, route, { method = 'GET', headers = {}, body, status = 200, timeout = 10_000 } = {}) {
   // AbortSignal.timeout() uses an unref'ed timer. Keep node:test alive through the body read.
+  // The deadline also ends requests that never settle: while a container does not listen yet, docker-proxy
+  // accepts the connection and closes it, and fetch() waits forever if that happens before the request is read.
   const controller = new AbortController();
-  const timeout = setTimeout(() => {
-    controller.abort(new DOMException(`Timed out: ${method} ${node}${route}`, 'TimeoutError'));
-  }, 10_000);
+  const timer = setTimeout(() => {
+    controller.abort(new RequestTimeoutError(method, node, route, timeout));
+  }, timeout);
   try {
     const response = await fetch(`${urls[node]}${route}`, {
       method,
@@ -63,7 +80,7 @@ async function request(node, route, { method = 'GET', headers = {}, body, status
       body: text && response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text,
     };
   } finally {
-    clearTimeout(timeout);
+    clearTimeout(timer);
   }
 }
 
