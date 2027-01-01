@@ -10,12 +10,12 @@
 > 面向 AI 编程助手的快速指南：项目用途、架构、安装运行、构建测试命令和代码导航。
 
 > [!IMPORTANT]
-> 🎉 **AgileConfig 2.0.0 正式版已发布！** Docker 镜像 tag：**`v-2.0.0`**
+> 🎉 **AgileConfig 2.0.1 已发布！** Docker 镜像 tag：**`v-2.0.1`**
 >
 > ```shell
-> docker pull kklldog/agile_config:v-2.0.0
+> docker pull kklldog/agile_config:v-2.0.1
 > # 国内镜像
-> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.0
+> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.1
 > ```
 >
 
