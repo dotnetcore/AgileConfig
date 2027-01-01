@@ -1,20 +1,22 @@
-﻿using System;
-using System.Linq;
-using System.Text;
+using System;
 using System.Threading.Tasks;
 using AgileConfig.Server.Common;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 
 namespace AgileConfig.Server.Service;
 
+/// <summary>
+///     Authenticates configuration clients against the node's snapshot, so that it works without the database.
+/// </summary>
 public class AppBasicAuthService : IAppBasicAuthService
 {
-    private readonly IAppService _appService;
+    private readonly INodeSnapshotStore _snapshotStore;
 
-    public AppBasicAuthService(IAppService appService)
+    public AppBasicAuthService(INodeSnapshotStore snapshotStore)
     {
-        _appService = appService;
+        _snapshotStore = snapshotStore;
     }
 
     /// <summary>
@@ -27,20 +29,15 @@ public class AppBasicAuthService : IAppBasicAuthService
         return Encrypt.UnboxBasicAuth(httpRequest);
     }
 
-    public async Task<bool> ValidAsync(HttpRequest httpRequest)
+    public Task<bool> ValidAsync(HttpRequest httpRequest)
     {
-        var appIdSecret = GetAppIdSecret(httpRequest);
-        var appId = appIdSecret.Item1;
-        var sec = appIdSecret.Item2;
-        if (string.IsNullOrEmpty(appIdSecret.Item1)) return false;
+        var (appId, secret) = GetAppIdSecret(httpRequest);
+        if (string.IsNullOrEmpty(appId)) return Task.FromResult(false);
 
-        var app = await _appService.GetAsync(appId);
-        if (app == null) return false;
-        if (!app.Enabled) return false;
+        // Only enabled applications are part of the snapshot.
+        var app = _snapshotStore.GetRequired().GetApp(appId);
 
-        var txt = $"{app.Id}:{app.Secret}";
-
-        return txt == $"{appId}:{sec}";
+        return Task.FromResult(app != null && (app.Secret ?? "") == (secret ?? ""));
     }
 
     public (string, string) GetUserNamePassword(HttpRequest httpRequest)

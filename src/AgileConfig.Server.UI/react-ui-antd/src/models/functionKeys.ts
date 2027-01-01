@@ -16,8 +16,6 @@ export default {
 
     // Node
     Node_Read: 'NODE_READ',
-    Node_Add: 'NODE_ADD',
-    Node_Delete: 'NODE_DELETE',
 
     // Client
     Client_Refresh: 'CLIENT_REFRESH',

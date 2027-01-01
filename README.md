@@ -4,6 +4,26 @@
     
 <h1 align="center">AgileConfig</h1>
 
+> [!TIP]
+> **For AI Agent Read — [Start with AGENTS.md](AGENTS.md)**
+>
+> AI coding agents: read this guide first for the project overview, architecture, installation, build/test commands, and code map.
+
+> [!IMPORTANT]
+> 🎉 **AgileConfig 2.0.1 is released!** Docker image tag: **`v-2.0.1`**
+>
+> ```shell
+> docker pull kklldog/agile_config:v-2.0.1
+> # mirror in China
+> docker pull registry.cn-shanghai.aliyuncs.com/kklldog/agile_config:v-2.0.1
+> ```
+>
+
+> [!WARNING]
+> **Before upgrading to 2.0, take a full database backup and verify that you can restore it.**
+>
+> Single-node 1.13.x deployments may be able to reuse the existing database. Multi-node deployments do not support in-place rolling upgrades. If you stay on 1.x, pin your current image version instead of using `latest`. See [2.0.0 breaking changes](#200-breaking-changes) and the [release notes](https://github.com/dotnetcore/AgileConfig/releases/tag/v-2.0.0).
+
 
 
 [![Member project of .NET Core Community](https://img.shields.io/badge/member%20project%20of-NCC-9e20c9.svg)](https://github.com/dotnetcore)
@@ -64,13 +84,78 @@ API:
 [restful api](https://github.com/dotnetcore/AgileConfig/wiki/Restful-API)
 ## Release notes
 [GitHub Releases](https://github.com/dotnetcore/AgileConfig/releases)
+
+### 2.0.0 breaking changes
+
+> [!WARNING]
+> **Stop all 1.x nodes, take full backups of the main database and any separate environment databases, and verify that you can restore them.**
+> Version 2.0 updates built-in role permissions at startup. Test the upgrade on a restored copy first. To roll back, stop 2.0, restore the pre-upgrade backups, then restart the previous version.
+
+- **Single-node 1.13.x**: You can try reusing the existing database. Keep your database settings, remove `adminConsole` and `cluster`, and leave `node:upstream` unset. Only the 1.13.4 to 2.0.0 upgrade on SQLite has been verified without a schema migration script. Test other versions and database providers in a non-production environment first.
+- **Multi-node 1.13.x**: Rolling upgrades are not supported with the old topology. Redeploy with one management node connected to the database and service nodes without direct database access.
+- **Earlier 1.x versions**: We recommend a fresh installation of 2.0.0.
+
+| Removed in 2.0.0 | Replaced by |
+| --- | --- |
+| Several nodes connected to the same database (`adminConsole=false` nodes) | One management node with the database, plus service nodes without a database (`node:upstream`) |
+| The `adminConsole` and `cluster` settings, and nodes registering their own address at startup | The role is decided by `node:upstream`; the admin console is always on the management node |
+| Adding and removing nodes by hand: console, `POST`/`DELETE /api/node`, `POST`/`DELETE /api/v2/nodes`, the node add/delete permissions | A read-only list of the management node and connected service nodes. Version 2.0 no longer uses `agc_server_node`. You do not need to drop this table when reusing a database |
+| The `/RemoteOP/*` endpoints and the HTTP calls between nodes | The authenticated node channel `/nodesync/ws` |
+| Reading configuration from the database for clients, with short-lived caches | The configuration snapshot |
+| The service registry on every node | The service registry on the management node; service nodes answer service-list reads (1.x and v2) from an in-memory copy and forward the other registry requests to it |
+| Anonymous access to the 1.x registry API `/api/registercenter` (register, unregister, heartbeat, service lists) | HTTP Basic authentication with the appId and secret of an application, like the configuration read; failures get `403`. Requires an `AgileConfig.Client` version that sends these credentials |
+| The v2 service instance API (`/api/v2/service-instances`) of 1.13.4: anonymous register and heartbeat, administrator unregister and queries, its own field names | The client API matching the 1.x registry API: register, unregister, heartbeat, and query endpoints all use HTTP Basic authentication with the appId and secret of an application (failures get `403`), and instances use the 1.x field names (`serviceId`, `serviceName`, `ip`, `metaData`, `heartBeatMode`, `checkUrl`, numeric `status`, ...) plus `id`; `serviceId` and `serviceName` are required. See `docs/api-v2.md` |
+
+Configuration clients and their protocol are unchanged, and old clients can still read configuration; but old clients call the 1.x registry API without credentials and are rejected.
+
 ## architecture
-![](https://s1.ax1x.com/2020/06/29/NRz1gO.png)
+```mermaid
+flowchart TB
+    Admin["Browser / REST API<br/>admin console, management API"]
+    DB[("Database<br/>SQL Server · MySQL · SQLite<br/>PostgreSQL · Oracle · MongoDB")]
+    M["Management node<br/>(no node:upstream)<br/>admin console · management API<br/>service registry · config snapshot"]
+    S1["Service node<br/>(node:upstream + node:token)<br/>config snapshot · registry copy"]
+    S2["Service node<br/>(node:upstream + node:token)<br/>config snapshot · registry copy"]
+    C1["App + AgileConfig.Client"]
+    C2["App + AgileConfig.Client"]
+    C3["App + AgileConfig.Client"]
+
+    Admin --> M
+    M <--> DB
+    M == "snapshot sync<br/>/nodesync/ws · /nodesync/snapshot" ==> S1
+    M == "snapshot sync" ==> S2
+    S1 -. "forward registry requests" .-> M
+    S2 -. "forward registry requests" .-> M
+    C1 -- "WebSocket /ws · REST" --> M
+    C2 -- "WebSocket /ws · REST" --> S1
+    C3 -- "WebSocket /ws · REST" --> S2
+```
 ### client
 A .net client to read configurations from server node .
 
 ### node
-Node is just a .net core app . Client connect to the node in real time over websocket . Any node can be an admin console to manage configurations.
+Node is just a .net core app . Client connect to the node in real time over websocket . There are two roles:
+
+| Role | How | Database | Serves |
+| --- | --- | --- | --- |
+| Management node | no `node:upstream` | yes, the only node that uses it | admin console, management API, service registry, configuration clients |
+| Service node | `node:upstream` and `node:token` | no | configuration clients, from a snapshot synced from the management node; service registry, from a copy of the service list and by forwarding to the management node |
+
+| Setting | Nodes | Default | Description |
+| --- | --- | --- | --- |
+| `node:upstream` | service | empty | http/https address of the management node; makes the node a service node |
+| `node:token` | both | empty | Token shared by the management node and its service nodes. Without it the management node does not expose the sync endpoints |
+| `node:id` | both | empty | Node id: 1 to 253 ASCII letters, digits, `.`, `-` or `_`, starting and ending with a letter or digit (a Kubernetes pod name fits). Must differ between nodes. Empty: generated on first start and kept in the `node-id` file of the snapshot directory |
+| `node:snapshotDir` | both | `data/snapshot` | Snapshot directory (`/app/data/snapshot` in Docker), also holds the generated `node-id` file |
+| `node:syncIntervalSeconds` | both | `30` | Snapshot check interval: against the database, or against the management node |
+| `node:snapshotMaxStaleSeconds` | service | `0` (no limit) | How long a service node may serve a snapshot it could not confirm with the management node |
+
+- Every node serves clients from its configuration snapshot, in memory and in `node:snapshotDir`. When the database is unavailable, clients keep reading the last published configuration but nothing can be published, and the admin console shows a read-only banner. When the management node is unavailable, service nodes keep serving, also after their own restart.
+- The snapshot directory holds published configuration and application secrets **in plain text**. Protect it like the database files, and mount it on a persistent volume in containers.
+- `GET /health/live` reports that the process runs, `GET /health/ready` that a usable snapshot is loaded, `GET /health/status` the role and database state.
+- The service registry runs on the management node. Service nodes serve the same registry API as every node of 1.13.4: they answer service-list reads (1.x and v2) from an in-memory copy kept in sync with the management node, which keeps answering while it cannot be reached, and forward the other requests to it, answering `503` while it cannot be reached.
+
+Details: [English guide](README_EN.md#management-node-and-service-nodes), [behavior during outages](README_EN.md#behavior-during-outages), [health checks, status and metrics](README_EN.md#health-checks-status-and-metrics), [Chinese guide](README_CN.md#管理节点与服务节点).
 ### database
 AgileConfig support most popular databases.    
 
@@ -86,54 +171,39 @@ mongodb = Mongodb
 ## ✅️How to use ? 
 🎥[See video](https://www.bilibili.com/video/BV1FwqeYcEy9/?vd_source=767c7a8e20240041358ff961ab0cb9e5)
 ### run node on docker
+The smallest deployment is a single management node:
 ``` shell
 sudo docker run \
 --name agile_config \
 -e TZ=Asia/Shanghai \
--e adminConsole=true \
 -e db__provider=sqlite \
--e db__conn="Data Source=agile_config.db" \
+-e db__conn="Data Source=/app/db/agile_config.db" \
 -p 5000:5000 \
 -v /etc/localtime:/etc/localtime \
-#-v /your_host_dir:/app/db \
+-v /your_host_dir/db:/app/db \
+-v /your_host_dir/snapshot:/app/data/snapshot \
 -d kklldog/agile_config:latest
 ```
 
 After the docker instance has successfully started you can visit http://localhost:5000 . 
 
-#### Connect to MongoDB with a private CA (self-signed certificate)
-
-When the MongoDB server certificate is signed by a private CA (for example a self-hosted replica set),
-pass that CA to AgileConfig. Otherwise the driver fails with
-`The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot`.
-
-Two equivalent ways:
-
-```shell
-# 1) connection string option, the same form mongosh and the other official drivers accept
--e db__conn="mongodb://user:pwd@mdb1.example.com:27017/db?replicaSet=rs0&authSource=admin&tls=true&tlsCAFile=/certs/ca.crt" \
--v /host/path/ca.crt:/certs/ca.crt:ro \
-
-# 2) dedicated setting, keeps the connection string portable across environments
--e db__tls__caFile=/certs/ca.crt \
--v /host/path/ca.crt:/certs/ca.crt:ro \
+To scale out, add service nodes with `node__upstream` and the same `node__token` as the management node:
+``` shell
+sudo docker run \
+--name agile_config_node1 \
+-e TZ=Asia/Shanghai \
+-e node__upstream=http://<management-node-host>:5000 \
+-e node__token=<the same long random token> \
+-p 5001:5000 \
+-v /your_host_dir/node1-snapshot:/app/data/snapshot \
+-d kklldog/agile_config:latest
 ```
 
-| Setting | Environment variable | Description |
-|---|---|---|
-| `db:tls:caFile` | `db__tls__caFile` | Path of the CA file (PEM or DER). A relative path resolves against the application directory. Mount the file into the container first. |
-| `db:tls:ca` | `db__tls__ca` | Inline CA content: PEM (write line breaks as `\n`) or Base64 encoded DER. Useful when the certificate is injected as a secret instead of a file. |
-| `db:tls:allowInvalidHostnames` | `db__tls__allowInvalidHostnames` | Skip the host name check only; chain validation still applies. |
-| `db:tls:allowInvalidCertificates` | `db__tls__allowInvalidCertificates` | Skip certificate validation completely. Debug only. |
-| `db:tls:checkCertificateRevocation` | `db__tls__checkCertificateRevocation` | Check CRL / OCSP while building the chain from `caFile` / `ca`. |
+Complete samples: [docker-compose.yml](docker-compose.yml) (a management node with MySQL and two service nodes) and [Kubernetes manifests](deploy/k8s/README.md).
 
-> - When none of them is set, the behavior is identical to previous versions (the OS trust store is used).
-> - The boolean options default to `false` and never enable TLS on their own. When custom TLS settings are effective (for example a CA is configured), TLS is enabled automatically unless the connection string explicitly says `tls=false` (or `ssl=false`), which always wins.
-> - Rebuilt certificate chains keep the serverAuth (`1.3.6.1.5.5.7.3.1`) usage constraint, so a certificate that only allows clientAuth is still rejected.
-> - Per environment override: `db:env:{TEST|STAGING|PROD}:tls:*`; a missing key falls back to `db:tls:*`.
-> - `tlsCAFile`, `tlsAllowInvalidCertificates` and `tlsAllowInvalidHostnames` (including the legacy `ssl` prefix) are recognized by AgileConfig and stripped from the connection string before it reaches the .NET driver, which does not support them natively. All other options are passed through.
-> - Client certificates (mTLS, `tlsCertificateKeyFile`) are not supported yet; a clear error is returned.
-> - The private CA is additional trust: certificates already trusted by the OS still work.
+#### Connect to MongoDB with a private CA (self-signed certificate)
+
+Moved to the wiki: [Connect to MongoDB with a private CA](https://github.com/dotnetcore/AgileConfig/wiki/MongoDB-TLS-with-private-CA).
 
 ## use client
 install client lib from nuget：

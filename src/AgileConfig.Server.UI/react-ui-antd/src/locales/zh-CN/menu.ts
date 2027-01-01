@@ -58,4 +58,8 @@ export default {
   'menu.editor.flow': '流程编辑器',
   'menu.editor.mind': '脑图编辑器',
   'menu.editor.koni': '拓扑编辑器',
+  'menu.group.overview': '概览',
+  'menu.group.config': '配置管理',
+  'menu.group.runtime': '运行状态',
+  'menu.group.system': '系统',
 };

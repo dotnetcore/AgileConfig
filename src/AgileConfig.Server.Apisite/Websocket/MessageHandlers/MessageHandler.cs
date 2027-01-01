@@ -5,7 +5,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
 using Agile.Config.Protocol;
+using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 using Newtonsoft.Json;
 
@@ -16,18 +18,21 @@ namespace AgileConfig.Server.Apisite.Websocket.MessageHandlers;
 /// </summary>
 internal class MessageHandler : IMessageHandler
 {
-    private readonly IConfigService _configService;
     private readonly IRegisterCenterService _registerCenterService;
+    private readonly RegistryForwarder _registryForwarder;
     private readonly IServiceInfoService _serviceInfoService;
+    private readonly INodeSnapshotStore _snapshotStore;
 
     public MessageHandler(
-        IConfigService configService,
+        INodeSnapshotStore snapshotStore,
         IRegisterCenterService registerCenterService,
-        IServiceInfoService serviceInfoService)
+        IServiceInfoService serviceInfoService,
+        RegistryForwarder registryForwarder = null)
     {
-        _configService = configService;
+        _snapshotStore = snapshotStore;
         _registerCenterService = registerCenterService;
         _serviceInfoService = serviceInfoService;
+        _registryForwarder = registryForwarder;
     }
 
     private int ClientVersion { get; set; }
@@ -58,9 +63,9 @@ internal class MessageHandler : IMessageHandler
             var appId = request.Headers["appid"];
             appId = HttpUtility.UrlDecode(appId);
             var env = request.Headers["env"].ToString();
-            ISettingService.IfEnvEmptySetDefault(ref env);
 
-            var data = await GetCPingData(appId, env);
+            // Versions 1.7.6 and earlier compare the MD5; later versions compare the publish timeline id.
+            var data = WebsocketMessageHandlers.ConfigVersion(_snapshotStore, appId, env, ClientVersion <= 176);
 
             await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
             {
@@ -69,21 +74,19 @@ internal class MessageHandler : IMessageHandler
                 Data = data
             }));
         }
-        else if (message.StartsWith("s:ping:"))
+        else if (message.StartsWith("s:ping:", StringComparison.Ordinal))
         {
-            // Update the heartbeat timestamp for register-center clients.
-            var id = message.Substring(7, message.Length - 7);
-            var heartBeatResult = await _registerCenterService.ReceiveHeartbeatAsync(id);
-            if (heartBeatResult)
-            {
-                var version = await _serviceInfoService.ServicesMD5Cache();
+            // Update the heartbeat timestamp for register-center clients. As in 1.13.4, no answer when the
+            // heartbeat is not recorded.
+            var (received, servicesVersion) =
+                await ReceiveHeartbeatAsync(message[7..], request.Headers.Authorization.ToString());
+            if (received)
                 await SendMessage(client.Client, JsonConvert.SerializeObject(new WebsocketAction
                 {
                     Action = ActionConst.Ping,
                     Module = ActionModule.RegisterCenter,
-                    Data = version
+                    Data = servicesVersion
                 }));
-            }
         }
         else if (message == "loaded")
         {
@@ -97,26 +100,27 @@ internal class MessageHandler : IMessageHandler
         }
     }
 
+    /// <summary>
+    ///     Records the heartbeat in the registry, or on a service node, which has no registry, in the registry of the
+    ///     management node. While the management node cannot be reached the heartbeat is not recorded and the
+    ///     configuration connection stays open.
+    /// </summary>
+    private async Task<(bool Received, string ServicesVersion)> ReceiveHeartbeatAsync(string id, string authorization)
+    {
+        if (_registerCenterService == null)
+        {
+            var heartbeat = await _registryForwarder.HeartbeatAsync(id, authorization, CancellationToken.None);
+            return (heartbeat.Status == RegistryHeartbeatStatus.Received, heartbeat.ServicesVersion);
+        }
+
+        if (!await _registerCenterService.ReceiveHeartbeatAsync(id)) return (false, null);
+        return (true, await _serviceInfoService.ServicesMD5Cache());
+    }
+
     private async Task SendMessage(WebSocket webSocket, string message)
     {
         var data = Encoding.UTF8.GetBytes(message);
         await webSocket.SendAsync(new ArraySegment<byte>(data, 0, data.Length), WebSocketMessageType.Text, true,
             CancellationToken.None);
-    }
-
-    private async Task<string> GetCPingData(string appId, string env)
-    {
-        if (ClientVersion <= 176)
-        {
-            // For versions 1.7.6 and earlier, respond with V:md5.
-            var md5 = await _configService.AppPublishedConfigsMd5CacheWithInheritance(appId, env);
-
-            return md5;
-        }
-
-        // For versions 1.7.7 and later, respond with the publish timeline id.
-        var publishTimeLineId = await _configService.GetLastPublishTimelineVirtualIdAsyncWithCache(appId, env);
-
-        return publishTimeLineId;
     }
 }

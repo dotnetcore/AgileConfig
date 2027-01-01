@@ -24,12 +24,6 @@ test('publishing a configuration notifies its connected WebSocket client', async
   });
   await expect(addApp).toBeOK();
 
-  // Publish events are forwarded through registered nodes, including this local test node.
-  const addLocalNode = await request.post(`${baseUrl}/ServerNode/Add`, {
-    headers: authorization,
-    data: { address: baseUrl, remark: 'E2E local node' },
-  });
-  await expect(addLocalNode).toBeOK();
 
   const socket = new WebSocket(baseUrl.replace('http', 'ws') + '/ws?client_name=e2e', {
     headers: {

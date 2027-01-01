@@ -526,6 +526,44 @@ public class ConfigController : Controller
     }
 
     /// <summary>
+    ///     The latest publish records across applications and environments, limited to the applications the
+    ///     current user can access.
+    /// </summary>
+    /// <param name="top">Maximum number of records, 1 to 50.</param>
+    [HttpGet]
+    [TypeFilter(typeof(PermissionCheckAttribute),
+        Arguments = new object[] { Functions.Config_Read, AppScope.InAction })]
+    public async Task<IActionResult> RecentPublishes(int top = 10)
+    {
+        top = Math.Clamp(top, 1, 50);
+
+        var access = HttpContext.GetUserAppAccess();
+        var timelines = await _configService.GetLatestPublishTimelinesAsync(
+            access.IsAdmin ? null : access.AppIds, top);
+
+        var appNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (timelines.Count > 0)
+            foreach (var app in await _appService.GetAllAppsAsync())
+                appNames[app.Id] = app.Name;
+
+        return Json(new
+        {
+            success = true,
+            data = timelines.Select(x => new
+            {
+                id = x.Id,
+                appId = x.AppId,
+                appName = appNames.TryGetValue(x.AppId ?? "", out var name) ? name : null,
+                env = x.Env,
+                version = x.Version,
+                log = x.Log,
+                publishUserName = x.PublishUserName,
+                publishTime = x.PublishTime
+            })
+        });
+    }
+
+    /// <summary>
     ///     Retrieve the publish history details for an application.
     /// </summary>
     /// <param name="appId">Application ID.</param>

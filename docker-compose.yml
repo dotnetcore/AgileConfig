@@ -1,54 +1,85 @@
-version: '3'
+# AgileConfig 2.0 示例 / sample: 1 个管理节点 + 2 个服务节点 + MySQL
+#
+# 直接运行 / just run:  docker compose up -d
+# 控制台 / console:     http://localhost:15000/ui   用户名 admin，密码 123456
+#
+# - admin: 管理节点，连接数据库，提供控制台、管理 API 和服务注册中心
+# - node1 / node2: 服务节点，无数据库，从 admin 同步配置，只为客户端提供配置
+# - 仅 admin 入口可映射公网；客户端/同步端口保持内网。体验端口仅绑定 localhost。
+# - Only the admin entry point may be public. Trial host mappings bind to loopback.
+# - Local SDK nodes: http://localhost:15001,http://localhost:15002 (not port 15000).
+#
+# 注意：以下密码仅用于本地体验，正式部署前请务必修改。
+# Note: the passwords below are for local trial only. Change them before any real deployment.
+
 services:
-  agile_config_admin:
-    image: "kklldog/agile_config:latest"
-    ports:
-      - "15000:5000"
-    networks:
-      - net0
-    security_opt:
-      - seccomp=unconfined
-    volumes:
-      - /etc/localtime:/etc/localtime
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
     environment:
-      - TZ=Asia/Shanghai
-      - adminConsole=true
-      - cluster=true
-      - db:provider=mysql
-      - db:conn= database=configcenter;data source=192.168.0.125;User Id=root;password=1;port=13306
-  agile_config_node1:
-    image: "kklldog/agile_config:latest"
-    ports:
-      - "15001:5000"
-    networks:
-      - net0
-    security_opt:
-      - seccomp=unconfined
+      MYSQL_DATABASE: agileconfig
+      MYSQL_ROOT_PASSWORD: agileconfig_mysql_pwd
     volumes:
-      - /etc/localtime:/etc/localtime
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-pagileconfig_mysql_pwd"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  admin:
+    image: kklldog/agile_config:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15000:5000"
+    expose:
+      - "5001"
     environment:
-      - TZ=Asia/Shanghai
-      - cluster=true
-      - db:provider=mysql
-      - db:conn= database=configcenter;data source=192.168.0.125;User Id=root;password=1;port=13306
+      admin_port: "5000"
+      client_port: "5001"
+      db__provider: mysql
+      db__conn: "database=agileconfig;data source=mysql;User Id=root;password=agileconfig_mysql_pwd;port=3306"
+      saPassword: "123456"
+      node__id: admin
+      node__token: agileconfig_node_token_change_me
+    volumes:
+      - admin-snapshot:/app/data/snapshot
     depends_on:
-      - agile_config_admin
-  agile_config_node2:
-    image: "kklldog/agile_config:latest"
+      mysql:
+        condition: service_healthy
+
+  node1:
+    image: kklldog/agile_config:latest
+    restart: unless-stopped
     ports:
-      - "15002:5000"
-    networks:
-      - net0
-    security_opt:
-      - seccomp=unconfined
-    volumes:
-      - /etc/localtime:/etc/localtime
+      - "127.0.0.1:15001:5000"
     environment:
-      - TZ=Asia/Shanghai
-      - cluster=true
-      - db:provider=mysql
-      - db:conn= database=configcenter;data source=192.168.0.125;User Id=root;password=1;port=13306
+      client_port: "5000"
+      node__id: node1
+      node__upstream: http://admin:5001/
+      node__token: agileconfig_node_token_change_me
+    volumes:
+      - node1-snapshot:/app/data/snapshot
     depends_on:
-      - agile_config_admin
-networks:
-  net0:
+      - admin
+
+  node2:
+    image: kklldog/agile_config:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15002:5000"
+    environment:
+      client_port: "5000"
+      node__id: node2
+      node__upstream: http://admin:5001/
+      node__token: agileconfig_node_token_change_me
+    volumes:
+      - node2-snapshot:/app/data/snapshot
+    depends_on:
+      - admin
+
+volumes:
+  mysql-data:
+  admin-snapshot:
+  node1-snapshot:
+  node2-snapshot:

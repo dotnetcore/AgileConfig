@@ -52,15 +52,6 @@ public class ApiConfigVM : IAppIdModel
     public string AppId { get; set; }
 }
 
-public class AppConfigsCache
-{
-    public string Key { get; set; }
-
-    public string VirtualId { get; set; }
-
-    public List<ApiConfigVM> Configs { get; set; }
-}
-
 public static class ApiConfigVMExtension
 {
     public static ConfigVM ToConfigVM(this ApiConfigVM model)

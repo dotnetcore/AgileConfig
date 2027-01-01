@@ -8,6 +8,7 @@ on:
 jobs:
   cluster:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: src/AgileConfig.Server.UI/react-ui-antd
@@ -20,3 +21,10 @@ jobs:
           cache-dependency-path: src/AgileConfig.Server.UI/react-ui-antd/package-lock.json
       - run: npm ci
       - run: npm run test:e2e:docker
+      - name: Upload Docker E2E results and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-e2e-results
+          path: src/AgileConfig.Server.UI/react-ui-antd/test-results/docker
+          if-no-files-found: warn

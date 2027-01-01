@@ -24,6 +24,8 @@ export type ConfigModifyLog =  {
 export type ConfigListParams = {
   group?: string;
   key?: string;
+  /** 0 = waiting to be published, 1 = online. */
+  onlineStatus?: number;
   pageSize?: number;
   current?: number;
   sortField: string;

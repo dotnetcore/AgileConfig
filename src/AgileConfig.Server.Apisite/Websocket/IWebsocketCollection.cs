@@ -10,7 +10,7 @@ public class WebsocketClient : ClientInfo
     public WebSocket Client { get; set; }
 }
 
-public interface IWebsocketCollection
+public interface IWebsocketCollection : IClientBroadcaster
 {
     int Count { get; }
     ClientInfos Report();
@@ -26,8 +26,6 @@ public interface IWebsocketCollection
     void RemoveAppClients(string appId, WebSocketCloseStatus? closeStatus, string closeDesc);
 
     void SendActionToAppClients(string appId, string env, WebsocketAction action);
-
-    void SendActionToAll(WebsocketAction action);
 
     void SendToAppClients(string appId, string message);
 

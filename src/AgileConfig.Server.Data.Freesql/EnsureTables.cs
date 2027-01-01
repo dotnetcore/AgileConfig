@@ -70,7 +70,6 @@ public class EnsureTables
 
                 instance.CodeFirst.SyncStructure<App>();
                 instance.CodeFirst.SyncStructure<Config>();
-                instance.CodeFirst.SyncStructure<ServerNode>();
                 instance.CodeFirst.SyncStructure<Setting>();
                 instance.CodeFirst.SyncStructure<SysLog>();
                 instance.CodeFirst.SyncStructure<AppInheritanced>();

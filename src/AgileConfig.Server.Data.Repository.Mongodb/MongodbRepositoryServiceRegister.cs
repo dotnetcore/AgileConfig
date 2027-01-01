@@ -8,7 +8,6 @@ public class MongodbRepositoryServiceRegister : IRepositoryServiceRegister
     {
         sc.AddScoped<IAppInheritancedRepository, AppInheritancedRepository>();
         sc.AddScoped<IAppRepository, AppRepository>();
-        sc.AddScoped<IServerNodeRepository, ServerNodeRepository>();
         sc.AddScoped<IServiceInfoRepository, ServiceInfoRepository>();
         sc.AddScoped<ISettingRepository, SettingRepository>();
         sc.AddScoped<ISysLogRepository, SysLogRepository>();

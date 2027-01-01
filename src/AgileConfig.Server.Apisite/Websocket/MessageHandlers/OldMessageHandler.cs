@@ -3,7 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
 
 namespace AgileConfig.Server.Apisite.Websocket.MessageHandlers;
@@ -13,11 +13,11 @@ namespace AgileConfig.Server.Apisite.Websocket.MessageHandlers;
 /// </summary>
 internal class OldMessageHandler : IMessageHandler
 {
-    private readonly IConfigService _configService;
+    private readonly INodeSnapshotStore _snapshotStore;
 
-    public OldMessageHandler(IConfigService configService)
+    public OldMessageHandler(INodeSnapshotStore snapshotStore)
     {
-        _configService = configService;
+        _snapshotStore = snapshotStore;
     }
 
     public bool Hit(HttpRequest request)
@@ -36,8 +36,7 @@ internal class OldMessageHandler : IMessageHandler
             // Reply with the MD5 of the local data when receiving "ping".
             var appId = request.Headers["appid"];
             var env = request.Headers["env"].ToString();
-            env = ISettingService.IfEnvEmptySetDefault(ref env);
-            var md5 = await _configService.AppPublishedConfigsMd5CacheWithInheritance(appId, env);
+            var md5 = WebsocketMessageHandlers.ConfigVersion(_snapshotStore, appId, env, true);
             await SendMessage(client.Client, $"V:{md5}");
         }
         else

@@ -7,35 +7,38 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
+using AgileConfig.Server.Apisite.NodeSync;
 using AgileConfig.Server.Apisite.Websocket.MessageHandlers;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AgileConfig.Server.Apisite.Websocket;
 
 public class WebsocketHandlerMiddleware
 {
+    private const string ClientApiV2Protocol = "agileconfig.v2";
     private readonly ILogger _logger;
     private readonly RequestDelegate _next;
     private readonly IWebsocketCollection _websocketCollection;
 
     public WebsocketHandlerMiddleware(
         RequestDelegate next,
+        IWebsocketCollection websocketCollection,
         ILoggerFactory loggerFactory
     )
     {
         _next = next;
         _logger = loggerFactory.CreateLogger<WebsocketHandlerMiddleware>();
-        _websocketCollection = WebsocketCollection.Instance;
+        _websocketCollection = websocketCollection;
     }
 
     public async Task Invoke(
         HttpContext context,
         IAppBasicAuthService appBasicAuth,
-        IConfigService configService,
-        IRegisterCenterService registerCenterService,
-        IServiceInfoService serviceInfoService)
+        INodeSnapshotStore snapshotStore)
     {
         if (context.Request.Path == "/ws")
         {
@@ -74,7 +77,9 @@ public class WebsocketHandlerMiddleware
                 context.Request.Query.TryGetValue("client_tag", out var tag);
                 if (!string.IsNullOrEmpty(tag)) tag = HttpUtility.UrlDecode(tag);
 
-                var webSocket = await context.WebSockets.AcceptWebSocketAsync();
+                var protocol = context.WebSockets.WebSocketRequestedProtocols.Contains(ClientApiV2Protocol, StringComparer.Ordinal)
+                    ? ClientApiV2Protocol : null;
+                var webSocket = await context.WebSockets.AcceptWebSocketAsync(protocol);
 
                 var clientIp = GetRemoteIp(context.Request);
                 var client = new WebsocketClient
@@ -93,7 +98,12 @@ public class WebsocketHandlerMiddleware
 
                 try
                 {
-                    await Handle(context, client, configService, registerCenterService, serviceInfoService);
+                    // The registry is only registered on the management node; service nodes get null here and
+                    // forward heartbeats with the registry forwarder instead.
+                    await Handle(context, client, snapshotStore,
+                        context.RequestServices.GetService<IRegisterCenterService>(),
+                        context.RequestServices.GetService<IServiceInfoService>(),
+                        context.RequestServices.GetService<RegistryForwarder>());
                 }
                 catch (WebSocketException)
                 {
@@ -144,19 +154,22 @@ public class WebsocketHandlerMiddleware
     /// </summary>
     /// <param name="context">HTTP context associated with the websocket connection.</param>
     /// <param name="socketClient">Active websocket client wrapper.</param>
-    /// <param name="configService">Configuration service used to respond to configuration messages.</param>
+    /// <param name="snapshotStore">Snapshot used to answer configuration messages without the database.</param>
     /// <param name="registerCenterService">Registration center service used to process registry updates.</param>
     /// <param name="serviceInfoService">Service information service used for service center messages.</param>
+    /// <param name="registryForwarder">Forwards registry heartbeats on a service node; null on the management node.</param>
     private async Task Handle(
         HttpContext context,
         WebsocketClient socketClient,
-        IConfigService configService,
+        INodeSnapshotStore snapshotStore,
         IRegisterCenterService registerCenterService,
-        IServiceInfoService serviceInfoService)
+        IServiceInfoService serviceInfoService,
+        RegistryForwarder registryForwarder)
     {
         var messageHandlers =
-            new WebsocketMessageHandlers(configService, registerCenterService, serviceInfoService);
+            new WebsocketMessageHandlers(snapshotStore, registerCenterService, serviceInfoService, registryForwarder);
         var buffer = new byte[1024 * 2];
+        var registryFailureLogged = false;
         WebSocketReceiveResult result;
         do
         {
@@ -167,7 +180,21 @@ public class WebsocketHandlerMiddleware
 
             foreach (var messageHandlersMessageHandler in messageHandlers.MessageHandlers)
                 if (messageHandlersMessageHandler.Hit(context.Request))
-                    await messageHandlersMessageHandler.Handle(message, context.Request, socketClient);
+                    try
+                    {
+                        await messageHandlersMessageHandler.Handle(message, context.Request, socketClient);
+                    }
+                    catch (Exception exception) when (message.StartsWith("s:", StringComparison.Ordinal) &&
+                                                      exception is not WebSocketException)
+                    {
+                        // Service registry messages need the database. Their failure must not close the
+                        // connection, because the same connection delivers configuration updates.
+                        if (!registryFailureLogged)
+                            _logger.LogWarning(exception,
+                                "Service registry message from client {ClientId} could not be handled.",
+                                socketClient.Id);
+                        registryFailureLogged = true;
+                    }
         } while (!result.CloseStatus.HasValue);
 
         _logger.LogInformation(

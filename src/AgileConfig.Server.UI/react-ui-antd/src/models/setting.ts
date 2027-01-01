@@ -1,14 +1,22 @@
-import type { Reducer } from '@umijs/max';
+import type { Reducer, Subscription } from '@umijs/max';
 import type { DefaultSettings } from '../../config/defaultSettings';
 import defaultSettings from '../../config/defaultSettings';
-import { applyDarkMode, getStoredDarkMode } from '@/utils/theme';
+import type { ThemeChangeDetail } from '@/utils/theme';
+import {
+  applyThemePreference,
+  getStoredThemePreference,
+  themeChangeEvent,
+  watchSystemTheme,
+} from '@/utils/theme';
 
 export type SettingModelType = {
   namespace: 'settings';
   state: DefaultSettings;
   reducers: {
     changeSetting: Reducer<DefaultSettings>;
+    syncTheme: Reducer<DefaultSettings>;
   };
+  subscriptions: { theme: Subscription };
 };
 
 const updateColorWeak: (colorWeak: boolean) => void = (colorWeak) => {
@@ -18,31 +26,48 @@ const updateColorWeak: (colorWeak: boolean) => void = (colorWeak) => {
   }
 };
 
+const initialPreference = getStoredThemePreference();
 const initialSettings: DefaultSettings = {
   ...defaultSettings,
-  darkMode: getStoredDarkMode(),
+  themePreference: initialPreference,
+  darkMode: applyThemePreference(initialPreference),
 };
 
-applyDarkMode(initialSettings.darkMode);
+watchSystemTheme();
 
 const SettingModel: SettingModelType = {
   namespace: 'settings',
   state: initialSettings,
   reducers: {
     changeSetting(state = initialSettings, { payload }) {
-      const { colorWeak, contentWidth, darkMode } = payload;
+      const { colorWeak, contentWidth, themePreference } = payload;
 
       if (state.contentWidth !== contentWidth && window.dispatchEvent) {
         window.dispatchEvent(new Event('resize'));
       }
       updateColorWeak(!!colorWeak);
-      if (typeof darkMode === 'boolean') {
-        applyDarkMode(darkMode);
+      const next = { ...state, ...payload };
+      if (themePreference) {
+        next.darkMode = applyThemePreference(themePreference);
       }
-      return {
-        ...state,
-        ...payload,
+      return next;
+    },
+    // Follows theme changes that happen outside the reducer, e.g. the system scheme under "follow system".
+    syncTheme(state = initialSettings, { payload }) {
+      const { darkMode, preference } = payload as ThemeChangeDetail;
+      if (state.darkMode === darkMode && state.themePreference === preference) {
+        return state;
+      }
+      return { ...state, darkMode, themePreference: preference };
+    },
+  },
+  subscriptions: {
+    theme({ dispatch }) {
+      const handleThemeChange = (event: Event) => {
+        dispatch({ type: 'syncTheme', payload: (event as CustomEvent<ThemeChangeDetail>).detail });
       };
+      window.addEventListener(themeChangeEvent, handleThemeChange);
+      return () => window.removeEventListener(themeChangeEvent, handleThemeChange);
     },
   },
 };

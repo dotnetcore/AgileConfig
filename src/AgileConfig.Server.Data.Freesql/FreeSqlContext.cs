@@ -20,7 +20,6 @@ public class FreeSqlContext : DbContext
 
     public DbSet<Config> Configs { get; set; }
 
-    public DbSet<ServerNode> ServerNodes { get; set; }
     public DbSet<Setting> Settings { get; set; }
     public DbSet<SysLog> SysLogs { get; set; }
 

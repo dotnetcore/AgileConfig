@@ -1,17 +1,13 @@
 ﻿using AgileConfig.Server.Apisite.Controllers.api.Models;
 using AgileConfig.Server.Apisite.Filters;
-using AgileConfig.Server.Apisite.Metrics;
 using AgileConfig.Server.Apisite.Models;
 using AgileConfig.Server.Apisite.Models.Mapping;
 using AgileConfig.Server.Application;
 using AgileConfig.Server.Application.Configurations;
-using AgileConfig.Server.Common;
 using AgileConfig.Server.Common.Resources;
 using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Caching.Memory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,78 +21,18 @@ namespace AgileConfig.Server.Apisite.Controllers.api;
 public class ConfigController : Controller
 {
     private readonly IAppService _appService;
-    private readonly IMemoryCache _cacheMemory;
     private readonly IConfigurationManagementService _configurationManagementService;
     private readonly IConfigService _configService;
-    private readonly IMeterService _meterService;
 
     public ConfigController(
         IConfigService configService,
         IAppService appService,
-        IMemoryCache cacheMemory,
-        IMeterService meterService,
         IConfigurationManagementService configurationManagementService
     )
     {
         _configService = configService;
         _appService = appService;
-        _cacheMemory = cacheMemory;
-        _meterService = meterService;
         _configurationManagementService = configurationManagementService;
-    }
-
-    /// <summary>
-    ///     Retrieve all published configuration items for an application, including inherited entries.
-    ///     Note: this endpoint authenticates with appId and secret instead of username and password.
-    /// </summary>
-    /// <param name="appId">Application ID.</param>
-    /// <param name="env">Target environment.</param>
-    /// <returns></returns>
-    [TypeFilter(typeof(AppBasicAuthenticationAttribute))]
-    [HttpGet("app/{appId}")]
-    public async Task<ActionResult<List<ApiConfigVM>>> GetAppConfig(string appId, [FromQuery] EnvString env)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(appId);
-
-        var idInHeader = Encrypt.UnboxBasicAuth(HttpContext.Request).Item1;
-
-        if (appId != idInHeader)
-        {
-            await Response.WriteAsync("The AppId does not match the ID in Basic Authentication.");
-            return BadRequest();
-        }
-
-        var app = await _appService.GetAsync(appId);
-        if (!app.Enabled) return NotFound();
-
-        var cacheKey = $"ConfigController_AppConfig_{appId}_{env.Value}";
-        AppConfigsCache cache = null;
-        _cacheMemory?.TryGetValue(cacheKey, out cache);
-
-        if (cache == null)
-        {
-            cache = new AppConfigsCache();
-
-            var publishTimelineId = await _configService.GetLastPublishTimelineVirtualIdAsync(appId, env.Value);
-            var appConfigs = await _configService.GetPublishedConfigsByAppIdWithInheritance(appId, env.Value);
-            var vms = appConfigs.Select(x => x.ToApiConfigVM()).ToList();
-
-            cache.Key = cacheKey;
-            cache.Configs = vms;
-            cache.VirtualId = publishTimelineId;
-
-            //cache 5 seconds to avoid too many db query
-            var cacheOp = new MemoryCacheEntryOptions()
-                .SetAbsoluteExpiration(TimeSpan.FromSeconds(5));
-            _cacheMemory?.Set(cacheKey, cache, cacheOp);
-        }
-
-        Response?.Headers?.Append("publish-time-line-id", cache.VirtualId);
-
-        _meterService.PullAppConfigCounter?.Add(1, new KeyValuePair<string, object>("appId", appId),
-            new KeyValuePair<string, object>("env", env));
-
-        return cache.Configs;
     }
 
     /// <summary>

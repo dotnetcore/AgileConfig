@@ -59,4 +59,9 @@ export default {
   'menu.list.user-list': 'User',
   'menu.list.role-list': 'Role',
   'menu.list.logs-list': 'Log',
+
+  'menu.group.overview': 'Overview',
+  'menu.group.config': 'Configuration',
+  'menu.group.runtime': 'Runtime',
+  'menu.group.system': 'System',
 };

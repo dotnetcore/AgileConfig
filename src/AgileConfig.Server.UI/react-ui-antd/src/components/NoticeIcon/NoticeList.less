@@ -19,7 +19,7 @@
 
     .avatar {
       margin-top: 4px;
-      background: @component-background;
+      background: var(--ant-color-bg-container);
     }
     .iconElement {
       font-size: 32px;
@@ -32,7 +32,7 @@
       border-bottom: 0;
     }
     &:hover {
-      background: @primary-1;
+      background: var(--ant-color-primary-bg);
     }
     .title {
       margin-bottom: 8px;
@@ -51,17 +51,17 @@
       float: right;
       margin-top: -1.5px;
       margin-right: 0;
-      color: @text-color-secondary;
+      color: var(--ant-color-text-secondary);
       font-weight: normal;
     }
   }
   .loadMore {
     padding: 8px 0;
-    color: @primary-6;
+    color: var(--ant-color-primary);
     text-align: center;
     cursor: pointer;
     &.loadedAll {
-      color: rgba(0, 0, 0, 0.25);
+      color: var(--ant-color-text-quaternary);
       cursor: unset;
     }
   }
@@ -69,7 +69,7 @@
 
 .notFound {
   padding: 73px 0 88px;
-  color: @text-color-secondary;
+  color: var(--ant-color-text-secondary);
   text-align: center;
   img {
     display: inline-block;
@@ -80,10 +80,10 @@
 
 .bottomBar {
   height: 46px;
-  color: @text-color;
+  color: var(--ant-color-text);
   line-height: 46px;
   text-align: center;
-  border-top: 1px solid @border-color-split;
+  border-top: 1px solid var(--ant-color-split);
   border-radius: 0 0 @border-radius-base @border-radius-base;
   transition: all 0.3s;
   div {
@@ -97,7 +97,7 @@
       width: 100%;
     }
     &:not(:only-child):last-child {
-      border-left: 1px solid @border-color-split;
+      border-left: 1px solid var(--ant-color-split);
     }
   }
 }

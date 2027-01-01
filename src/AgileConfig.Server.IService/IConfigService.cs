@@ -93,22 +93,6 @@ public interface IConfigService : IDisposable
     Task<string> AppPublishedConfigsMd5WithInheritance(string appId, string env);
 
     /// <summary>
-    ///     Calculate and cache the MD5 hash of the published configuration items.
-    /// </summary>
-    /// <param name="appId">Application ID whose published configuration hash should be cached.</param>
-    /// <param name="env">Environment associated with the cached hash.</param>
-    /// <returns>MD5 hash of the published configuration.</returns>
-    Task<string> AppPublishedConfigsMd5Cache(string appId, string env);
-
-    /// <summary>
-    ///     Calculate and cache the MD5 hash of the published configuration merged with inherited app configuration.
-    /// </summary>
-    /// <param name="appId">Application ID whose inherited configuration hash should be cached.</param>
-    /// <param name="env">Environment associated with the cached hash.</param>
-    /// <returns>MD5 hash of the merged configuration.</returns>
-    Task<string> AppPublishedConfigsMd5CacheWithInheritance(string appId, string env);
-
-    /// <summary>
     ///     Build the configuration key.
     /// </summary>
     /// <param name="config">Configuration item whose key should be generated.</param>
@@ -146,6 +130,13 @@ public interface IConfigService : IDisposable
     /// <param name="env">Environment to query.</param>
     /// <returns>List of publish timeline entries.</returns>
     Task<List<PublishTimeline>> GetPublishTimelineHistoryAsync(string appId, string env);
+
+    /// <summary>
+    ///     The latest publish records across every environment, newest first.
+    /// </summary>
+    /// <param name="appIds">Only records of these applications; <c>null</c> for every application.</param>
+    /// <param name="count">Maximum number of records.</param>
+    Task<List<PublishTimeline>> GetLatestPublishTimelinesAsync(IReadOnlyCollection<string> appIds, int count);
 
     /// <summary>
     ///     Retrieve the list of publish details for the application.
@@ -238,6 +229,4 @@ public interface IConfigService : IDisposable
     void ClearCache();
 
     Task<string> GetLastPublishTimelineVirtualIdAsync(string appId, string env);
-
-    Task<string> GetLastPublishTimelineVirtualIdAsyncWithCache(string appId, string env);
 }

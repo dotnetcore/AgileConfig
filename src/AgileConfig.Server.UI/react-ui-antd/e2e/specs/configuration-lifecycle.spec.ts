@@ -1,5 +1,19 @@
 import { expect, test } from '@playwright/test';
 
+test('Enter validates credentials and submits login from the username field', async ({ page }) => {
+  await page.goto('/ui#/user/login');
+  const username = page.getByRole('textbox', { name: 'Username', exact: true });
+  const password = page.getByRole('textbox', { name: 'Password', exact: true });
+  await username.fill('admin');
+  await username.press('Enter');
+  await expect(page.getByText('Please input your password!', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#\/user\/login$/);
+
+  await password.fill('e2e-admin-password');
+  await username.press('Enter');
+  await expect(page).toHaveURL(/#\/home$/);
+});
+
 test('an administrator can publish a configuration from the hosted management UI', async ({ page, request }) => {
   const suffix = `${Date.now()}-${test.info().parallelIndex}`;
   const appId = `e2e-ui-${suffix}`;
@@ -7,21 +21,11 @@ test('an administrator can publish a configuration from the hosted management UI
   const key = `e2e.key.${suffix}`;
   const value = `value-${suffix}`;
 
-  const login = await request.post('/admin/jwt/login', {
-    data: { userName: 'admin', password: 'e2e-admin-password' },
-  });
-  await expect(login).toBeOK();
-  const { token } = await login.json();
-  const addNode = await request.post('/ServerNode/Add', {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { address: 'http://127.0.0.1:5187', remark: 'E2E local node' },
-  });
-  await expect(addNode).toBeOK();
 
   await page.goto('/ui#/user/login');
   await page.getByRole('textbox', { name: 'Username', exact: true }).fill('admin');
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill('e2e-admin-password');
-  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Password', exact: true }).press('Enter');
   await expect(page).toHaveURL(/#\/home$/);
 
   await page.goto('/ui#/app');
@@ -34,6 +38,8 @@ test('an administrator can publish a configuration from the hosted management UI
   await expect(page.getByText(appId, { exact: true })).toBeVisible();
 
   await page.goto(`/ui#/app/config/${appId}/${encodeURIComponent(appName)}`);
+  await expect(page.getByText('DEV', { exact: true })).toHaveCount(1);
+  await expect(page.getByTestId('env-switch').getByText('DEV', { exact: true })).toBeVisible();
   await page.getByTestId('config-create').click();
   const configurationDialog = page.getByRole('dialog');
   await configurationDialog.locator('#config-create-key').fill(key);

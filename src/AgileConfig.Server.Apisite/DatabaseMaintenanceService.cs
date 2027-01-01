@@ -59,17 +59,6 @@ public abstract class DatabaseMaintenanceService(
         TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, Math.Min(failures, 5))));
 }
 
-public sealed class NodeMonitorService(
-    IServiceScopeFactory scopes, InitializationState initialization, TimeProvider time,
-    ILogger<NodeMonitorService> logger)
-    : DatabaseMaintenanceService(scopes, initialization, time, logger)
-{
-    protected override TimeSpan Interval => TimeSpan.FromSeconds(5);
-
-    protected override Task RunOnceAsync(IServiceProvider services, CancellationToken cancellationToken) =>
-        services.GetRequiredService<IRemoteServerNodeProxy>().TestEchoAsync(cancellationToken);
-}
-
 public sealed class RegistryMonitorService(
     IServiceScopeFactory scopes, InitializationState initialization, TimeProvider time,
     ILogger<RegistryMonitorService> logger, IConfiguration configuration)

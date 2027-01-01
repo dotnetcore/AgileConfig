@@ -11,20 +11,12 @@ using Newtonsoft.Json;
 
 namespace AgileConfig.Server.Apisite.Websocket;
 
+/// <summary>
+///     The configuration clients connected to this node. One instance per host, registered in DI.
+/// </summary>
 public class WebsocketCollection : IWebsocketCollection
 {
     private readonly ConcurrentDictionary<string, WebsocketClient> _clients = new();
-
-    static WebsocketCollection()
-    {
-        Instance = new WebsocketCollection();
-    }
-
-    private WebsocketCollection()
-    {
-    }
-
-    public static IWebsocketCollection Instance { get; private set; }
 
     public void SendMessageToAll(string message)
     {

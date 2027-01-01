@@ -1,55 +1,27 @@
-import { ExclamationCircleOutlined, PlusOutlined } from '@ant-design/icons';
-import { ActionType, ModalForm, PageContainer, ProColumns, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
-import { Button, FormInstance, message,Modal } from 'antd';
-// hasFunction no longer needed after migrating to <RequireFunction>
+import { ExclamationCircleOutlined } from '@ant-design/icons';
+import type { ActionType, ProColumns } from '@ant-design/pro-components';
+import { PageContainer, ProTable } from '@ant-design/pro-components';
+import { Button, message, Modal, Space, Typography } from 'antd';
+import HashChip from '@/components/HashChip';
+import StatusBadge from '@/components/StatusBadge';
 import { RequireFunction } from '@/utils/permission';
-import React, { useState, useRef } from 'react';
-import { NodeItem } from './data';
-import { queryNodes, addNode, delNode,allClientReload } from './service';
+import React, { useRef } from 'react';
+import type { NodeItem } from './data';
+import { queryNodes, allClientReload } from './service';
 import { useIntl } from '@umijs/max';
-// Removed AuthorizedEle/functionKeys: using hasFunction for gating now
 
 const { confirm } = Modal;
 
-const nodeList:React.FC = () => {
+const NodeList: React.FC = () => {
   const intl = useIntl();
   const actionRef = useRef<ActionType>();
-  const addFormRef = useRef<FormInstance>();
-  const [createModalVisible, handleModalVisible] = useState<boolean>(false);
 
-  const handleAdd = async (fields: NodeItem) => {
-    const hide = message.loading(intl.formatMessage({
-      id: 'saving'
-    }));
-    try {
-      const result = await addNode({ ...fields });
-      hide();
-      const success = result.success;
-      if (success) {
-        message.success(intl.formatMessage({
-          id: 'save_success'
-        }));
-      } else {
-        message.error(intl.formatMessage({
-          id: 'save_fail'
-        }));
-      }
-      return success;
-    } catch (error) {
-      hide();
-      message.error(intl.formatMessage({
-        id: 'save_fail'
-      }));
-      return false;
-    }
-  };
-
-  const handleAllReload = async (fields: NodeItem) => {
+  const handleReload = async (nodeId?: string) => {
     const hide = message.loading(intl.formatMessage({
       id: 'refreshing'
     }));
     try {
-      const result = await allClientReload({ ...fields });
+      const result = await allClientReload(nodeId);
       hide();
       const success = result.success;
       if (success) {
@@ -69,81 +41,45 @@ const nodeList:React.FC = () => {
     }
   };
 
-  const handleDel = async (fields: NodeItem) => {
-    const hide = message.loading(intl.formatMessage({
-      id: 'deleting'
-    }));
-    try {
-      const result = await delNode({ ...fields });
-      hide();
-      const success = result.success;
-      if (success) {
-        message.success(intl.formatMessage({
-          id: 'delete_success'
-        }));
-      } else {
-        message.error(result.message);
-      }
-      return success;
-    } catch (error) {
-      hide();
-      message.error(intl.formatMessage({
-        id: 'delete_fail'
-      }));
-      return false;
-    }
-  };
-
   const columns: ProColumns<NodeItem>[] = [
     {
       title: intl.formatMessage({
-        id: 'pages.nodes.address',
+        id: 'pages.nodes.id',
       }),
-      dataIndex: 'address',
+      dataIndex: 'id',
+      render: (_, record) => (
+        <Space size={8}>
+          <Typography.Text copyable>{record.id}</Typography.Text>
+          {record.role === 'management' && (
+            <span data-testid="node-management-tag">
+              <StatusBadge status="processing" dot={false}>
+                {intl.formatMessage({ id: 'pages.nodes.management' })}
+              </StatusBadge>
+            </span>
+          )}
+        </Space>
+      ),
     },
     {
       title: intl.formatMessage({
-        id: 'pages.nodes.remark',
+        id: 'pages.nodes.snapshotVersion',
       }),
-      dataIndex: 'remark',
-      search: false,
+      dataIndex: 'snapshotVersion',
+      render: (_, record) => <HashChip value={record.snapshotVersion} copyable />,
     },
     {
       title: intl.formatMessage({
         id: 'pages.nodes.status',
       }),
-      dataIndex: 'status',
-      hideInForm: true,
-      valueEnum: {
-        '0': {
-          text: intl.formatMessage({
-            id: 'pages.nodes.statusOffline',
-          }),
-          status: 'Default',
-        },
-        '1': {
-          text: intl.formatMessage({
-            id: 'pages.nodes.statusOnline',
-          }),
-          status: 'Processing',
-        },
-      },
-    },
-    {
-      title: intl.formatMessage({
-        id: 'pages.nodes.lastEchoTime',
-      }),
-      dataIndex: 'lastEchoTime',
-      search: false,
-      valueType: 'dateTime',
-    },
-    {
-      title: intl.formatMessage({
-        id: 'pages.nodes.createTime',
-      }),
-      dataIndex: 'createTime',
-      search: false,
-      valueType: 'dateTime',
+      dataIndex: 'online',
+      // Only online or offline here; the home page topology shows the snapshot sync state.
+      render: (_, record) => (
+        <span data-testid="node-status" data-online={record.online}>
+          <StatusBadge status={record.online ? 'success' : 'default'}>
+            {intl.formatMessage({ id: record.online ? 'pages.nodes.statusOnline' : 'pages.nodes.statusOffline' })}
+          </StatusBadge>
+        </span>
+      ),
     },
     {
       title: intl.formatMessage({
@@ -152,24 +88,20 @@ const nodeList:React.FC = () => {
       dataIndex: 'option',
       valueType: 'option',
       render: (_, record) => [
-        <RequireFunction fn="NODE_DELETE" key="delete" fallback={null}>
+        <RequireFunction fn="CLIENT_REFRESH" key="reload" fallback={null}>
           <a
             onClick={() => {
               confirm({
-                title: intl.formatMessage({ id: 'pages.nodes.confirmDelete' }),
+                title: intl.formatMessage({ id: 'pages.nodes.reload' }),
                 icon: <ExclamationCircleOutlined />,
-                content: intl.formatMessage({ id: 'pages.nodes.confirmDeleteContent' }),
+                content: intl.formatMessage({ id: 'pages.nodes.reloadContent' }) + `【${record.id}】`,
                 onOk() {
-                  handleDel(record).then((success) => {
-                    if (success) {
-                      actionRef.current?.reload();
-                    }
-                  });
+                  handleReload(record.id);
                 },
               });
             }}
           >
-            {intl.formatMessage({ id: 'pages.nodes.delete' })}
+            {intl.formatMessage({ id: 'pages.nodes.reload' })}
           </a>
         </RequireFunction>,
       ],
@@ -182,11 +114,13 @@ const nodeList:React.FC = () => {
         headerTitle={intl.formatMessage({
           id: 'pages.nodes.title',
         })}
+        tooltip={intl.formatMessage({
+          id: 'pages.nodes.tooltip',
+        })}
         actionRef={actionRef}
         rowKey="id"
-        search={{
-          labelWidth: 120,
-        }}
+        search={false}
+        pagination={false}
         toolBarRender={() => [
           <RequireFunction fn="CLIENT_REFRESH" key="reload" fallback={null}>
             <RequireFunction fn="NODE_READ" fallback={null}>
@@ -195,73 +129,19 @@ const nodeList:React.FC = () => {
                   title: intl.formatMessage({ id: 'pages.nodes.reloadAll' }),
                   icon: <ExclamationCircleOutlined />,
                   content: intl.formatMessage({ id: 'pages.nodes.reloadAllContent' }),
-                  onOk() { handleAllReload({} as any); },
+                  onOk() { handleReload(); },
                 });
               }}>
                 {intl.formatMessage({ id: 'pages.nodes.reloadAll' })}
               </Button>
             </RequireFunction>
           </RequireFunction>,
-          <RequireFunction fn="NODE_ADD" key="add" fallback={null}>
-            <Button
-              type="primary"
-              onClick={() => {
-                handleModalVisible(true);
-              }}
-            >
-              <PlusOutlined /> {intl.formatMessage({ id: 'pages.nodes.new' })}
-            </Button>
-          </RequireFunction>,
         ]}
         request={queryNodes}
         columns={columns}
       />
-      <ModalForm
-        formRef={addFormRef}
-        title={intl.formatMessage({
-          id: 'pages.nodes.new',
-        })}
-        open={createModalVisible}
-        onOpenChange={handleModalVisible}
-        onFinish={async (value) => {
-          const success = await handleAdd(value as NodeItem);
-          if (success) {
-            handleModalVisible(false);
-            if (actionRef.current) {
-              actionRef.current.reload();
-            }
-          }
-        }}
-      >
-        <ProFormText
-          rules={[
-            {
-              required: true,
-              message: intl.formatMessage({
-                id: 'pages.nodes.addressRequired',
-              }),
-            },
-          ]}
-          label={intl.formatMessage({
-            id: 'pages.nodes.address',
-          })}
-          placeholder={intl.formatMessage({
-            id: 'pages.nodes.addressPlaceholder',
-          })}
-          name="address"
-        />
-        <ProFormTextArea 
-          label={intl.formatMessage({
-            id: 'pages.nodes.remark',
-          })} 
-          placeholder={intl.formatMessage({
-            id: 'pages.nodes.remarkPlaceholder',
-          })}
-          name="remark" 
-        />
-      </ModalForm>
     </PageContainer>
   );
 };
 
-export default nodeList;
+export default NodeList;

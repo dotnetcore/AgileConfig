@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AgileConfig.Server.Data.Abstraction;
 using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 
 namespace AgileConfig.Server.Service;
 
@@ -17,6 +18,7 @@ public class AppService : IAppService
     private readonly Func<string, IConfigPublishedRepository> _configPublishedRepositoryAccessor;
     private readonly Func<string, IConfigRepository> _configRepositoryAccessor;
     private readonly ISettingService _settingService;
+    private readonly INodeSnapshotRefresher _snapshotRefresher;
     private readonly IUserAppAuthRepository _userAppAuthRepository;
     private readonly IUserRepository _userRepository;
 
@@ -27,9 +29,11 @@ public class AppService : IAppService
         Func<string, IConfigPublishedRepository> configPublishedRepository,
         IUserRepository userRepository,
         IUserAppAuthRepository userAppAuthRepository,
-        ISettingService settingService
+        ISettingService settingService,
+        INodeSnapshotRefresher snapshotRefresher = null
     )
     {
+        _snapshotRefresher = snapshotRefresher;
         _appRepository = repository;
         _appInheritancedRepository = appInheritancedRepository;
         _configRepositoryAccessor = configRepository;
@@ -42,6 +46,7 @@ public class AppService : IAppService
     public async Task<bool> AddAsync(App app)
     {
         await _appRepository.InsertAsync(app);
+        await RefreshSnapshotAsync();
 
         return true;
     }
@@ -50,6 +55,7 @@ public class AppService : IAppService
     {
         await _appRepository.InsertAsync(app);
         if (appInheritanceds != null) await _appInheritancedRepository.InsertAsync(appInheritanceds);
+        await RefreshSnapshotAsync();
 
         return true;
     }
@@ -104,6 +110,8 @@ public class AppService : IAppService
 
                 await configPublishedRepository.UpdateAsync(waitDeletePublishedConfigs);
             }
+
+            await RefreshSnapshotAsync();
         }
 
         return true;
@@ -112,7 +120,11 @@ public class AppService : IAppService
     public async Task<bool> DeleteAsync(string appId)
     {
         var app = await _appRepository.GetAsync(appId);
-        if (app != null) await _appRepository.DeleteAsync(app);
+        if (app != null)
+        {
+            await _appRepository.DeleteAsync(app);
+            await RefreshSnapshotAsync();
+        }
 
         return true;
     }
@@ -222,6 +234,7 @@ public class AppService : IAppService
     public async Task<bool> UpdateAsync(App app)
     {
         await _appRepository.UpdateAsync(app);
+        await RefreshSnapshotAsync();
 
         return true;
     }
@@ -287,6 +300,7 @@ public class AppService : IAppService
         var oldInheritancedApps = await _appInheritancedRepository.QueryAsync(a => a.AppId == app.Id);
         await _appInheritancedRepository.DeleteAsync(oldInheritancedApps);
         if (appInheritanceds != null) await _appInheritancedRepository.InsertAsync(appInheritanceds);
+        await RefreshSnapshotAsync();
 
         return true;
     }
@@ -311,6 +325,11 @@ public class AppService : IAppService
         if (userAppAuthList.Any()) await _userAppAuthRepository.InsertAsync(userAppAuthList);
 
         return true;
+    }
+
+    private Task RefreshSnapshotAsync()
+    {
+        return _snapshotRefresher?.RefreshAsync() ?? Task.CompletedTask;
     }
 
     public void Dispose()

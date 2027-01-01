@@ -1,11 +1,10 @@
-using System.Collections.Generic;
+using System;
+using System.Linq;
 using System.Threading.Tasks;
 using AgileConfig.Server.Application;
 using AgileConfig.Server.Application.Configurations;
-using AgileConfig.Server.Data.Entity;
-using AgileConfig.Server.IService;
+using AgileConfig.Server.Snapshot;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Moq;
 
 namespace AgileConfig.Server.ApplicationTests;
 
@@ -13,41 +12,47 @@ namespace AgileConfig.Server.ApplicationTests;
 public sealed class PublishedConfigurationQueryServiceTests
 {
     [TestMethod]
-    public async Task GetAsync_ReturnsTimelineAndInheritedPublishedConfigurations()
+    public async Task GetAsync_ReturnsTimelineAndPublishedConfigurationsFromTheSnapshot()
     {
-        var appService = new Mock<IAppService>();
-        var configService = new Mock<IConfigService>();
-        var configurations = new List<Config> { new() { Id = "config-1" } };
-        appService.Setup(x => x.GetAsync("app-1"))
-            .ReturnsAsync(new App { Id = "app-1", Enabled = true });
-        configService.Setup(x => x.GetLastPublishTimelineVirtualIdAsyncWithCache("app-1", "PROD"))
-            .ReturnsAsync("timeline-1");
-        configService.Setup(x => x.GetPublishedConfigsByAppIdWithInheritance("app-1", "PROD"))
-            .ReturnsAsync(configurations);
-        var service = new PublishedConfigurationQueryService(appService.Object, configService.Object);
+        var service = new PublishedConfigurationQueryService(Store(new NodeSnapshotEntry("app-1", "PROD",
+            "timeline-1", [new NodeSnapshotConfig("config-1", "group", "key", "value")])));
 
         var result = await service.GetAsync("app-1", "PROD");
 
         Assert.IsTrue(result.Succeeded);
         Assert.AreEqual("timeline-1", result.Value.PublishTimelineId);
-        Assert.AreSame(configurations, result.Value.Configurations);
+        var configuration = result.Value.Configurations.Single();
+        Assert.AreEqual("config-1", configuration.Id);
+        Assert.AreEqual("group", configuration.Group);
+        Assert.AreEqual("key", configuration.Key);
+        Assert.AreEqual("value", configuration.Value);
     }
 
     [TestMethod]
-    public async Task GetAsync_WhenApplicationIsDisabled_ReturnsNotFoundWithoutLoadingConfigurations()
+    public async Task GetAsync_WhenApplicationIsNotInTheSnapshot_ReturnsNotFound()
     {
-        var appService = new Mock<IAppService>();
-        var configService = new Mock<IConfigService>();
-        appService.Setup(x => x.GetAsync("app-1"))
-            .ReturnsAsync(new App { Id = "app-1", Enabled = false });
-        var service = new PublishedConfigurationQueryService(appService.Object, configService.Object);
+        // Disabled and deleted applications are left out of the snapshot.
+        var service = new PublishedConfigurationQueryService(Store());
 
-        var result = await service.GetAsync("app-1", "PROD");
+        var result = await service.GetAsync("app-2", "PROD");
 
         Assert.IsFalse(result.Succeeded);
         Assert.AreEqual(ApplicationError.NotFound, result.Error);
-        configService.Verify(
-            x => x.GetPublishedConfigsByAppIdWithInheritance(It.IsAny<string>(), It.IsAny<string>()),
-            Times.Never);
+    }
+
+    [TestMethod]
+    public async Task GetAsync_WhenAConfiguredEnvironmentHasNoData_ReportsUnavailableInsteadOfAnEmptyList()
+    {
+        var service = new PublishedConfigurationQueryService(Store());
+
+        await Assert.ThrowsAsync<NodeSnapshotUnavailableException>(() => service.GetAsync("app-1", "PROD"));
+    }
+
+    private static NodeSnapshotStore Store(params NodeSnapshotEntry[] entries)
+    {
+        var store = new NodeSnapshotStore();
+        store.Swap(NodeSnapshot.Create(["DEV", "PROD"], [new NodeSnapshotApp("app-1", "secret")], entries,
+            DateTimeOffset.UnixEpoch));
+        return store;
     }
 }

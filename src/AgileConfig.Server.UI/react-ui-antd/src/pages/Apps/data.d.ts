@@ -1,6 +1,7 @@
 export type AppListItem = {
     id: string,
     name?: string,
+    group?: string,
     enabled?: boolean,
     inheritanced: boolean,
     inheritancedApps?: string[],
@@ -9,6 +10,8 @@ export type AppListItem = {
     createTime?: Date,
     updateTime?: Date
     creator?: string
+    /** Other apps of the same group, returned by the grouped search. */
+    children?: AppListItem[]
   };
     
 export type AppListParams = {

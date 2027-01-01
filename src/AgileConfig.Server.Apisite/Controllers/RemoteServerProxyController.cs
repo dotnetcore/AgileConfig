@@ -1,11 +1,11 @@
-﻿using System.Threading.Tasks;
+﻿using System.Linq;
+using System.Threading.Tasks;
 using Agile.Config.Protocol;
 using AgileConfig.Server.Apisite.Utilites;
+using AgileConfig.Server.Application;
 using AgileConfig.Server.Common.EventBus;
 using AgileConfig.Server.Common.Resources;
-using AgileConfig.Server.Data.Entity;
 using AgileConfig.Server.Event;
-using AgileConfig.Server.IService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -13,37 +13,35 @@ using Microsoft.Extensions.Logging;
 namespace AgileConfig.Server.Apisite.Controllers;
 
 /// <summary>
-///     Handles console web requests that proxy operations to remote server nodes (distinct from RemoteOpController).
+///     Handles console requests for actions on the clients of a node. Service nodes are reached over their node
+///     channel; the management node's own clients are handled in process.
 /// </summary>
 [Authorize]
 public class RemoteServerProxyController : Controller
 {
     private readonly ILogger _logger;
-    private readonly IRemoteServerNodeProxy _remoteServerNodeProxy;
-    private readonly IServerNodeService _serverNodeService;
+    private readonly INodeDirectory _nodeDirectory;
     private readonly ITinyEventBus _tinyEventBus;
 
     public RemoteServerProxyController(
-        IRemoteServerNodeProxy remoteServerNodeProxy,
+        INodeDirectory nodeDirectory,
         ILoggerFactory loggerFactory,
-        IServerNodeService serverNodeService,
         ITinyEventBus tinyEventBus
     )
     {
-        _serverNodeService = serverNodeService;
-        _remoteServerNodeProxy = remoteServerNodeProxy;
+        _nodeDirectory = nodeDirectory;
         _tinyEventBus = tinyEventBus;
         _logger = loggerFactory.CreateLogger<RemoteServerProxyController>();
     }
 
     /// <summary>
-    ///     Notify a node to disconnect a specific client.
+    ///     Tell a client of a node to go offline.
     /// </summary>
-    /// <param name="address">Remote node address.</param>
+    /// <param name="nodeId">Id of the node the client is connected to.</param>
     /// <param name="clientId">Client identifier to disconnect.</param>
     /// <returns>Operation result.</returns>
     [HttpPost]
-    public async Task<IActionResult> Client_Offline(string address, string clientId)
+    public async Task<IActionResult> Client_Offline(string nodeId, string clientId)
     {
         if (Appsettings.IsPreviewMode)
             return Json(new
@@ -52,61 +50,79 @@ public class RemoteServerProxyController : Controller
                 message = Messages.DemoModeNoClientDisconnect
             });
 
+        if (string.IsNullOrEmpty(clientId)) return Result(NodeOperationError.ClientNotFound);
+
         var action = new WebsocketAction { Action = ActionConst.Offline, Module = ActionModule.ConfigCenter };
-        var result = await _remoteServerNodeProxy.OneClientDoActionAsync(address, clientId, action);
-        if (result) _tinyEventBus.Fire(new DiscoinnectSuccessful(clientId, this.GetCurrentUserName()));
+        var result = await _nodeDirectory.SendActionAsync(nodeId, NodeClientTarget.Client(clientId), action,
+            HttpContext.RequestAborted);
+        if (result.Succeeded) _tinyEventBus.Fire(new DiscoinnectSuccessful(clientId, this.GetCurrentUserName()));
 
-        _logger.LogInformation("Request remote node {0} 's action OneClientDoAction {1} .", address,
-            result ? "success" : "fail");
+        _logger.LogInformation("Client {ClientId} on node {NodeId} told to go offline: {Result}.", clientId, nodeId,
+            result.Error);
 
-        return Json(new
-        {
-            success = true
-        });
+        return Result(result.Error);
     }
 
     /// <summary>
-    ///     Notify a node to instruct all clients to reload configuration.
+    ///     Tell all clients of a node, or of every node when <paramref name="nodeId" /> is empty, to reload their
+    ///     configuration.
     /// </summary>
-    /// <param name="address">Remote node address.</param>
-    /// <returns>Operation result.</returns>
+    /// <param name="nodeId">Node id; empty for every node.</param>
+    /// <returns>Operation result; fails when any node fails.</returns>
     [HttpPost]
-    public async Task<IActionResult> AllClients_Reload()
+    public async Task<IActionResult> AllClients_Reload(string nodeId)
     {
-        var nodes = await _serverNodeService.GetAllNodesAsync();
+        var nodeIds = string.IsNullOrEmpty(nodeId)
+            ? _nodeDirectory.GetNodes().Select(x => x.Id).ToList()
+            : [nodeId];
         var action = new WebsocketAction { Action = ActionConst.Reload, Module = ActionModule.ConfigCenter };
-        foreach (var node in nodes)
-            if (node.Status == NodeStatus.Online)
-            {
-                var result = await _remoteServerNodeProxy.AllClientsDoActionAsync(node.Id, action);
-                _logger.LogInformation("Request remote node {0} 's action AllClientsDoAction {1} .", node.Id,
-                    result ? "success" : "fail");
-            }
-
-        return Json(new
+        var results = await Task.WhenAll(nodeIds.Select(async id =>
         {
-            success = true
-        });
+            var result = await _nodeDirectory.SendActionAsync(id, NodeClientTarget.All, action,
+                HttpContext.RequestAborted);
+            _logger.LogInformation("Clients on node {NodeId} told to reload: {Result}.", id, result.Error);
+            return result;
+        }));
+
+        return Result(results.Select(x => x.Error).FirstOrDefault(x => x != NodeOperationError.None));
     }
 
     /// <summary>
-    ///     Notify a node to instruct a single client to reload configuration.
+    ///     Tell a client of a node to reload its configuration.
     /// </summary>
-    /// <param name="address">Remote node address.</param>
+    /// <param name="nodeId">Id of the node the client is connected to.</param>
     /// <param name="clientId">Client identifier to reload.</param>
     /// <returns>Operation result.</returns>
     [HttpPost]
-    public async Task<IActionResult> Client_Reload(string address, string clientId)
+    public async Task<IActionResult> Client_Reload(string nodeId, string clientId)
     {
-        var action = new WebsocketAction { Action = ActionConst.Reload, Module = ActionModule.ConfigCenter };
-        var result = await _remoteServerNodeProxy.OneClientDoActionAsync(address, clientId, action);
+        if (string.IsNullOrEmpty(clientId)) return Result(NodeOperationError.ClientNotFound);
 
-        _logger.LogInformation("Request remote node {0} 's action OneClientDoAction {1} .", address,
-            result ? "success" : "fail");
+        var action = new WebsocketAction { Action = ActionConst.Reload, Module = ActionModule.ConfigCenter };
+        var result = await _nodeDirectory.SendActionAsync(nodeId, NodeClientTarget.Client(clientId), action,
+            HttpContext.RequestAborted);
+
+        _logger.LogInformation("Client {ClientId} on node {NodeId} told to reload: {Result}.", clientId, nodeId,
+            result.Error);
+
+        return Result(result.Error);
+    }
+
+    private IActionResult Result(NodeOperationError error)
+    {
+        if (error == NodeOperationError.None) return Json(new { success = true });
 
         return Json(new
         {
-            success = true
+            success = false,
+            message = error switch
+            {
+                NodeOperationError.NodeNotFound => Messages.NodeNotFound,
+                NodeOperationError.ClientNotFound => Messages.ClientNotFound,
+                NodeOperationError.NodeUnavailable => Messages.NodeUnavailable,
+                NodeOperationError.TimedOut => Messages.NodeRequestTimedOut,
+                _ => Messages.NodeOperationFailed
+            }
         });
     }
 }

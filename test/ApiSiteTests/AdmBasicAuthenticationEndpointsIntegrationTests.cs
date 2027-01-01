@@ -138,18 +138,12 @@ public class AdmBasicAuthenticationEndpointsIntegrationTests
 
         var nodeList = await host.SendAsync(HttpMethod.Get, "/api/node");
         Assert.AreEqual(HttpStatusCode.OK, nodeList.StatusCode);
+        var nodes = await ReadJsonAsync(nodeList);
+        Assert.AreEqual(1, nodes.GetArrayLength());
+        Assert.AreEqual("management", nodes[0].GetProperty("role").GetString());
 
-        var nodeAddress = $"http://127.0.0.1:{GetPort()}";
-        var addNode = await host.SendAsync(HttpMethod.Post, "/api/node", new
-        {
-            address = nodeAddress,
-            remark = "integration-node"
-        });
-        Assert.AreEqual(HttpStatusCode.Created, addNode.StatusCode);
-
-        var deleteNode = await host.SendAsync(HttpMethod.Delete,
-            $"/api/node?address={Uri.EscapeDataString(nodeAddress)}");
-        Assert.AreEqual(HttpStatusCode.NoContent, deleteNode.StatusCode);
+        var addNode = await host.SendAsync(HttpMethod.Post, "/api/node", new { address = "http://127.0.0.1:1" });
+        Assert.AreEqual(HttpStatusCode.MethodNotAllowed, addNode.StatusCode);
 
         var deleteConfig = await host.SendAsync(HttpMethod.Delete, $"/api/config/{configId}?env=TEST");
         Assert.AreEqual(HttpStatusCode.NoContent, deleteConfig.StatusCode);
@@ -202,11 +196,6 @@ public class AdmBasicAuthenticationEndpointsIntegrationTests
         return doc.RootElement.Clone();
     }
 
-    private static int GetPort()
-    {
-        return 20000 + Random.Shared.Next(10000);
-    }
-
     private sealed class ApiSiteTestHost : IDisposable
     {
         private readonly string _tempDirectory;
@@ -225,10 +214,8 @@ public class AdmBasicAuthenticationEndpointsIntegrationTests
             var settings = new Dictionary<string, string>
             {
                 ["urls"] = "http://127.0.0.1:0",
-                ["adminConsole"] = "true",
                 ["saPassword"] = "1",
                 ["defaultApp"] = "",
-                ["cluster"] = "false",
                 ["preview_mode"] = "false",
                 ["alwaysTrustSsl"] = "false",
                 ["serviceHealthCheckInterval"] = "60",
@@ -239,6 +226,7 @@ public class AdmBasicAuthenticationEndpointsIntegrationTests
                 ["db:conn"] = $"Data Source={dbPath}",
                 ["db:env:TEST:provider"] = "sqlite",
                 ["db:env:TEST:conn"] = $"Data Source={testDbPath}",
+                ["node:snapshotDir"] = Path.Combine(_tempDirectory, "snapshot"),
                 ["otlp:instanceId"] = "",
                 ["otlp:logs:endpoint"] = "",
                 ["otlp:logs:headers"] = "",

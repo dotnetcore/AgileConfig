@@ -293,26 +293,6 @@ public class SystemInitializationService(
                 SortIndex = 12,
                 CreateTime = DateTime.Now
             },
-            new()
-            {
-                Id = Functions.Node_Add,
-                Code = Functions.Node_Add,
-                Name = "Add Node",
-                Description = "Permission to add nodes",
-                Category = "Node",
-                SortIndex = 13,
-                CreateTime = DateTime.Now
-            },
-            new()
-            {
-                Id = Functions.Node_Delete,
-                Code = Functions.Node_Delete,
-                Name = "Delete Node",
-                Description = "Permission to delete nodes",
-                Category = "Node",
-                SortIndex = 14,
-                CreateTime = DateTime.Now
-            },
             // Client permissions
             new()
             {

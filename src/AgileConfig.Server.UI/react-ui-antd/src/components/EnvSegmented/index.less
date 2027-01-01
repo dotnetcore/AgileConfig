@@ -1,0 +1,28 @@
+.segmented {
+  padding: 3px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 9px;
+
+  :global(.ant-segmented-item-label) {
+    min-height: 30px;
+    padding: 0 14px;
+    line-height: 30px;
+  }
+}
+
+.item {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  font-weight: 600;
+  font-size: 12px;
+  font-family: var(--ant-font-family-code);
+  letter-spacing: 0.03em;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}

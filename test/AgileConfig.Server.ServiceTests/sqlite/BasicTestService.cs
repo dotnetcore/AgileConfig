@@ -43,7 +43,6 @@ public class BasicTestService
     {
         var fsq = GetFreeSql();
 
-        fsq.Delete<ServerNode>().Where("1=1").ExecuteAffrows();
         fsq.Delete<App>().Where("1=1").ExecuteAffrows();
         fsq.Delete<AppInheritanced>().Where("1=1").ExecuteAffrows();
         fsq.Delete<Config>().Where("1=1").ExecuteAffrows();

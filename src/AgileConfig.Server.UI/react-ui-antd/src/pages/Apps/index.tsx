@@ -1,4 +1,11 @@
-import { DownloadOutlined, ExclamationCircleOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import {
+  AppstoreOutlined,
+  DownloadOutlined,
+  ExclamationCircleOutlined,
+  PlusOutlined,
+  UnorderedListOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import {
   ModalForm,
   ProFormDependency,
@@ -18,6 +25,7 @@ import {
   Input,
   message,
   Modal,
+  Segmented,
   Space,
   Switch,
   Tag,
@@ -26,6 +34,9 @@ import React, { Key, useState, useRef, useEffect } from 'react';
 import { getIntl, getLocale, Link, useIntl } from '@umijs/max';
 import UpdateForm from './comps/updateForm';
 import AppImport from './comps/AppImport';
+import AppCards from './comps/AppCards';
+import type { AppViewMode } from './viewMode';
+import { getStoredAppViewMode, storeAppViewMode } from './viewMode';
 import { AppListItem, AppListParams, AppListResult, UserAppAuth } from './data';
 import {
   addApp,
@@ -44,6 +55,8 @@ import functionKeys from '@/models/functionKeys';
 import { current } from '@/services/user';
 import { getAuthority, getUserInfo, setAuthority, setFunctions } from '@/utils/authority';
 import { RequireFunction } from '@/utils/permission';
+import PageHeader from '@/components/PageHeader';
+import styles from './index.less';
 
 const { confirm } = Modal;
 
@@ -196,7 +209,7 @@ const buildExportFileName = () => {
 
 const handleExportApps = async (apps: AppListItem[]) => {
   const intl = getIntl(getLocale());
-  const hide = message.loading('导出中...');
+  const hide = message.loading(intl.formatMessage({ id: 'pages.app.export.exporting' }));
   try {
     const file = await exportApps(apps.map((item) => item.id));
     hide();
@@ -209,7 +222,7 @@ const handleExportApps = async (apps: AppListItem[]) => {
     a.click();
     URL.revokeObjectURL(a.href);
     document.body.removeChild(a);
-    message.success('导出成功');
+    message.success(intl.formatMessage({ id: 'pages.app.export.success' }));
     return true;
   } catch (error) {
     hide();
@@ -218,7 +231,7 @@ const handleExportApps = async (apps: AppListItem[]) => {
   }
 };
 
-const appList: React.FC = (props) => {
+const AppList: React.FC = (props) => {
   const actionRef = useRef<ActionType>();
   const addFormRef = useRef<FormInstance>();
 
@@ -236,6 +249,7 @@ const appList: React.FC = (props) => {
   const [newAppGroupName, setNewAppGroupName] = useState<string>('');
   const [appGroupsEnums, setAppGroupsEnums] = useState<{}>({});
   const [tableGrouped, setTableGrouped] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<AppViewMode>(getStoredAppViewMode);
   const currentUser = getUserInfo();
   const isAdmin = () => {
     const roles = getAuthority();
@@ -288,16 +302,60 @@ const appList: React.FC = (props) => {
     if (result.success) {
       const msg = (checked ? qiyong : jinyong) + success;
       message.success(msg);
+      // The record is the object shown by the table and the cards, children of grouped rows included.
+      entity.enabled = checked;
       if (dataSource) {
-        const app = dataSource?.data?.find((x) => x.id === entity.id);
-        if (app) {
-          app.enabled = checked;
-        }
         setDataSource({ ...dataSource });
       }
     } else {
       message.error((checked ? qiyong : jinyong) + failed);
     }
+  };
+  const openEdit = (record: AppListItem) => {
+    setUpdateModalVisible(true);
+    setCurrentRow(record);
+  };
+  const openAuth = (record: AppListItem) => {
+    setUserAuthModalVisible(true);
+    setCurrentRow(record);
+  };
+  const confirmDelete = (record: AppListItem) => {
+    const msg =
+      intl.formatMessage({
+        id: 'pages.app.delete_msg',
+      }) + `【${record.name}】?`;
+    confirm({
+      icon: <ExclamationCircleOutlined />,
+      content: msg,
+      async onOk() {
+        console.log('delete app ' + record.name);
+        const success = await handleDel(record);
+        if (success) {
+          actionRef.current?.reload();
+        }
+      },
+      onCancel() {
+        console.log('Cancel');
+      },
+    });
+  };
+  const clearSelection = () => {
+    setSelectedRowKeys([]);
+    setSelectedRows([]);
+  };
+  const handleCardSelect = (app: AppListItem, selected: boolean) => {
+    if (selected) {
+      setSelectedRowKeys([...selectedRowKeysState.filter((key) => key !== app.id), app.id]);
+      setSelectedRows([...selectedRowsState.filter((row) => row.id !== app.id), app]);
+    } else {
+      setSelectedRowKeys(selectedRowKeysState.filter((key) => key !== app.id));
+      setSelectedRows(selectedRowsState.filter((row) => row.id !== app.id));
+    }
+  };
+  const handleViewModeChange = (mode: AppViewMode) => {
+    setViewMode(mode);
+    storeAppViewMode(mode);
+    clearSelection();
   };
   const columns: ProColumns<AppListItem>[] = [
     {
@@ -305,6 +363,7 @@ const appList: React.FC = (props) => {
         id: 'pages.app.table.cols.appname',
       }),
       dataIndex: 'name',
+      className: styles.name,
       sorter: true,
     },
     {
@@ -312,6 +371,7 @@ const appList: React.FC = (props) => {
         id: 'pages.app.table.cols.appid',
       }),
       dataIndex: 'id',
+      className: styles.mono,
       copyable: true,
       sorter: true,
     },
@@ -338,6 +398,7 @@ const appList: React.FC = (props) => {
         id: 'pages.app.table.cols.create_time',
       }),
       dataIndex: 'createTime',
+      className: styles.muted,
       valueType: 'dateTime',
       search: false,
       sorter: true,
@@ -375,7 +436,7 @@ const appList: React.FC = (props) => {
       render: (_, record) => (
         <Space>
           {record.inheritancedAppNames?.map((name: string) => (
-            <Tag color="blue" key={name}>
+            <Tag key={name}>
               {name}
             </Tag>
           ))}
@@ -421,8 +482,7 @@ const appList: React.FC = (props) => {
         <RequireFunction key="1" fn={functionKeys.App_Edit}>
           <a
             onClick={() => {
-              setUpdateModalVisible(true);
-              setCurrentRow(record);
+              openEdit(record);
             }}
           >
             {intl.formatMessage({
@@ -434,8 +494,7 @@ const appList: React.FC = (props) => {
           <a
             
             onClick={() => {
-              setUserAuthModalVisible(true);
-              setCurrentRow(record);
+              openAuth(record);
             }}
           >
             {intl.formatMessage({ id: 'pages.app.table.cols.action.auth' })}
@@ -446,24 +505,7 @@ const appList: React.FC = (props) => {
             type="link"
             danger
             onClick={() => {
-              const msg =
-                intl.formatMessage({
-                  id: 'pages.app.delete_msg',
-                }) + `【${record.name}】?`;
-              confirm({
-                icon: <ExclamationCircleOutlined />,
-                content: msg,
-                async onOk() {
-                  console.log('delete app ' + record.name);
-                  const success = await handleDel(record);
-                  if (success) {
-                    actionRef.current?.reload();
-                  }
-                },
-                onCancel() {
-                  console.log('Cancel');
-                },
-              });
+              confirmDelete(record);
             }}
           >
             {intl.formatMessage({
@@ -475,8 +517,60 @@ const appList: React.FC = (props) => {
     },
   ];
   return (
-    <PageContainer>
+    <PageContainer pageHeaderRender={false}>
+      <div className={styles.page}>
+      <PageHeader
+        title={intl.formatMessage({ id: 'pages.app.title' })}
+        description={intl.formatMessage({ id: 'pages.app.description' })}
+        actions={
+          <>
+            <Segmented<AppViewMode>
+              data-testid="app-view-toggle"
+              aria-label={intl.formatMessage({ id: 'pages.app.view.label' })}
+              value={viewMode}
+              onChange={handleViewModeChange}
+              options={[
+                {
+                  value: 'card',
+                  icon: <AppstoreOutlined />,
+                  label: intl.formatMessage({ id: 'pages.app.view.card' }),
+                },
+                {
+                  value: 'list',
+                  icon: <UnorderedListOutlined />,
+                  label: intl.formatMessage({ id: 'pages.app.view.list' }),
+                },
+              ]}
+            />
+            <AuthorizedEle judgeKey={functionKeys.App_Add}>
+              <Button
+                icon={<UploadOutlined />}
+                onClick={() => {
+                  setImportModalVisible(true);
+                }}
+              >
+                {intl.formatMessage({ id: 'pages.app.import.button' })}
+              </Button>
+            </AuthorizedEle>
+            <AuthorizedEle judgeKey={functionKeys.App_Add}>
+              <Button
+                data-testid="app-create"
+                icon={<PlusOutlined />}
+                type="primary"
+                onClick={() => {
+                  setCreateModalVisible(true);
+                }}
+              >
+                {intl.formatMessage({
+                  id: 'pages.app.table.cols.action.add',
+                })}
+              </Button>
+            </AuthorizedEle>
+          </>
+        }
+      />
       <ProTable
+        cardBordered
         actionRef={actionRef}
         options={false}
         rowSelection={{
@@ -491,6 +585,23 @@ const appList: React.FC = (props) => {
         }}
         rowKey={(row) => row.id}
         columns={columns}
+        tableViewRender={
+          viewMode === 'card'
+            ? (tableProps) => (
+                <AppCards
+                  tableProps={tableProps}
+                  grouped={tableGrouped}
+                  selectedKeys={selectedRowKeysState}
+                  onSelect={handleCardSelect}
+                  onEnabledChange={handleEnabledChange}
+                  onEdit={openEdit}
+                  onAuth={openAuth}
+                  onDelete={confirmDelete}
+                  canAuth={canAuth}
+                />
+              )
+            : undefined
+        }
         request={(params, sorter, filter) => {
           let sortField = 'createTime';
           let ascOrDesc = 'descend';
@@ -501,7 +612,6 @@ const appList: React.FC = (props) => {
               ascOrDesc = val;
             }
           }
-          console.log(sortField, ascOrDesc);
           return handleQuery({ tableGrouped, sortField, ascOrDesc, ...params });
         }}
         headerTitle={
@@ -518,52 +628,24 @@ const appList: React.FC = (props) => {
         }
         toolBarRender={() => {
           return [
-            <AuthorizedEle key="0" judgeKey={functionKeys.App_Add}>
+            <AuthorizedEle key="export" judgeKey={functionKeys.App_Read}>
               <Button
-                key="button"
-                data-testid="app-create"
-                icon={<PlusOutlined />}
-                type="primary"
-                onClick={() => {
-                  setCreateModalVisible(true);
-                }}
-              >
-                {intl.formatMessage({
-                  id: 'pages.app.table.cols.action.add',
-                })}
-              </Button>
-            </AuthorizedEle>,
-            <AuthorizedEle key="1" judgeKey={functionKeys.App_Read}>
-              <Button
-                key="export"
                 icon={<DownloadOutlined />}
                 disabled={selectedRowsState.length === 0}
                 onClick={async () => {
                   const success = await handleExportApps(selectedRowsState);
                   if (success) {
-                    setSelectedRowKeys([]);
-                    setSelectedRows([]);
+                    clearSelection();
                   }
                 }}
               >
-                导出
-              </Button>
-            </AuthorizedEle>,
-            <AuthorizedEle key="2" judgeKey={functionKeys.App_Add}>
-              <Button
-                key="import"
-                icon={<UploadOutlined />}
-                onClick={() => {
-                  setImportModalVisible(true);
-                }}
-              >
-                {intl.formatMessage({ id: 'pages.app.import.button' })}
+                {intl.formatMessage({ id: 'pages.app.export.button' })}
               </Button>
             </AuthorizedEle>,
           ];
         }}
-        //dataSource={dataSource}
       />
+      </div>
       <ModalForm
         modalProps={{
           maskClosable: false,
@@ -764,4 +846,4 @@ const appList: React.FC = (props) => {
     </PageContainer>
   );
 };
-export default appList;
+export default AppList;

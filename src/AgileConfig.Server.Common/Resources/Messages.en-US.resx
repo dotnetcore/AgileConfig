@@ -100,12 +100,6 @@
   <data name="TeamMaxLength" xml:space="preserve">
     <value>Team length cannot exceed 50 characters</value>
   </data>
-  <data name="NodeAddressRequired" xml:space="preserve">
-    <value>Node address cannot be empty</value>
-  </data>
-  <data name="NodeAddressMaxLength" xml:space="preserve">
-    <value>Node address length cannot exceed 100 characters</value>
-  </data>
   <data name="RemarkMaxLength" xml:space="preserve">
     <value>Remark length cannot exceed 50 characters</value>
   </data>
@@ -169,15 +163,6 @@
   <data name="ConfigurationCenter" xml:space="preserve">
     <value>Configuration Center</value>
   </data>
-  <data name="NotifyNodeAllClients" xml:space="preserve">
-    <value>Notify node [{0}] all clients: [{1}][{2}] Response: {3}</value>
-  </data>
-  <data name="NotifyNodeAppClients" xml:space="preserve">
-    <value>Notify node [{0}] app [{1}] clients: [{2}][{3}] Response: {4}</value>
-  </data>
-  <data name="NotifyNodeSpecificClient" xml:space="preserve">
-    <value>Notify node [{0}] client [{1}]: [{2}][{3}] Response: {4}</value>
-  </data>
   <data name="Success" xml:space="preserve">
     <value>Success</value>
   </data>
@@ -233,12 +218,6 @@
   </data>
   <data name="ConfigBatchCancelled" xml:space="preserve">
     <value>{0} batch cancelled editing configs [Env: {1}]</value>
-  </data>
-  <data name="NodeAdded" xml:space="preserve">
-    <value>User: {0} added node: {1}</value>
-  </data>
-  <data name="NodeDeleted" xml:space="preserve">
-    <value>User: {0} deleted node: {1}</value>
   </data>
   <data name="UserAdded" xml:space="preserve">
     <value>User: {0} added user: {1} successfully</value>
@@ -372,20 +351,20 @@
   </data>
 
   <!-- Server Node Messages -->
-  <data name="NodeAlreadyExists" xml:space="preserve">
-    <value>Node already exists, please enter a different one.</value>
-  </data>
-  <data name="AddNodeFailed" xml:space="preserve">
-    <value>Failed to add node, please check error logs</value>
-  </data>
-  <data name="DemoModeNoNodeDelete" xml:space="preserve">
-    <value>Please do not delete nodes in demo mode</value>
-  </data>
   <data name="NodeNotFound" xml:space="preserve">
     <value>Node not found.</value>
   </data>
-  <data name="DeleteNodeFailed" xml:space="preserve">
-    <value>Failed to delete node, please check error logs</value>
+  <data name="ClientNotFound" xml:space="preserve">
+    <value>Client not found or not connected.</value>
+  </data>
+  <data name="NodeUnavailable" xml:space="preserve">
+    <value>The node is unavailable.</value>
+  </data>
+  <data name="NodeRequestTimedOut" xml:space="preserve">
+    <value>The node did not respond in time.</value>
+  </data>
+  <data name="NodeOperationFailed" xml:space="preserve">
+    <value>The node failed to perform the operation.</value>
   </data>
 
   <!-- Service Messages -->

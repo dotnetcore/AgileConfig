@@ -1,5 +1,4 @@
-﻿using System;
-using AgileConfig.Server.OIDC;
+﻿using AgileConfig.Server.OIDC;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,9 +21,6 @@ public class SsoController : Controller
     [AllowAnonymous]
     public IActionResult Index(string code)
     {
-        if (!Appsettings.IsAdminConsoleMode)
-            return Content($"AgileConfig Node is running now , {DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")} .");
-
         if (!Appsettings.SsoEnabled) return BadRequest("SSO not enabled");
 
         return Redirect(Request.PathBase + "/ui#/oidc/login?code=" + code);

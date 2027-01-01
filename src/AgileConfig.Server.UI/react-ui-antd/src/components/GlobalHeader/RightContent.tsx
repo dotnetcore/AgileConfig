@@ -1,18 +1,18 @@
-import { BulbFilled, BulbOutlined } from '@ant-design/icons';
-import { Tag, Tooltip } from 'antd';
-import type { Settings as ProSettings } from '@ant-design/pro-components';
+import { CheckOutlined, DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
+import { Dropdown, Tag } from 'antd';
+import type { MenuProps } from 'antd';
 import React from 'react';
 import type { ConnectProps } from '@umijs/max';
 import { connect, SelectLang, useIntl } from '@umijs/max';
 import type { ConnectState } from '@/models/connect';
+import type { ThemePreference } from '@/utils/theme';
 import Avatar from './AvatarDropdown';
 import styles from './index.less';
 
 export type GlobalHeaderRightProps = {
-  theme?: ProSettings['navTheme'] | 'dark';
   darkMode?: boolean;
-} & Partial<ConnectProps> &
-  Partial<ProSettings>;
+  themePreference?: ThemePreference;
+} & Partial<ConnectProps>;
 
 const ENVTagColor = {
   dev: 'orange',
@@ -20,54 +20,61 @@ const ENVTagColor = {
   pre: '#87d068',
 };
 
+const selectLangStyle: React.CSSProperties = { width: 32, height: 32, padding: 0, fontSize: 16 };
+
+const themeOptions: { key: ThemePreference; icon: React.ReactNode; label: string }[] = [
+  { key: 'light', icon: <SunOutlined />, label: 'component.globalHeader.theme.lightMode' },
+  { key: 'dark', icon: <MoonOutlined />, label: 'component.globalHeader.theme.darkMode' },
+  { key: 'system', icon: <DesktopOutlined />, label: 'component.globalHeader.theme.system' },
+];
+
 const GlobalHeaderRight: React.FC<GlobalHeaderRightProps> = (props) => {
-  const { theme, layout } = props;
   const { formatMessage } = useIntl();
   const darkMode = !!props.darkMode;
-  let className = styles.right;
+  const preference = props.themePreference ?? 'system';
+  const themeLabel = formatMessage({ id: 'component.globalHeader.theme' });
 
-  if (theme === 'dark' && layout === 'top') {
-    className = `${styles.right}  ${styles.dark}`;
-  }
+  const items: MenuProps['items'] = themeOptions.map((option) => ({
+    key: option.key,
+    icon: option.icon,
+    label: (
+      <span className={styles.themeItem} data-testid={`theme-${option.key}`}>
+        {formatMessage({ id: option.label })}
+        {option.key === preference && <CheckOutlined className={styles.themeCheck} />}
+      </span>
+    ),
+  }));
 
   return (
-    <div className={className}>
-      <Tooltip
-        title={formatMessage({
-          id: darkMode ? 'component.globalHeader.theme.light' : 'component.globalHeader.theme.dark',
-        })}
+    <div className={styles.right}>
+      {REACT_APP_ENV && <Tag color={ENVTagColor[REACT_APP_ENV]}>{REACT_APP_ENV}</Tag>}
+      <Dropdown
+        trigger={['click']}
+        placement="bottomRight"
+        menu={{
+          items,
+          onClick: ({ key }) =>
+            props.dispatch?.({ type: 'settings/changeSetting', payload: { themePreference: key } }),
+        }}
       >
         <span
-          aria-label={formatMessage({
-            id: darkMode ? 'component.globalHeader.theme.light' : 'component.globalHeader.theme.dark',
-          })}
+          aria-label={themeLabel}
+          title={themeLabel}
           className={styles.action}
           role="button"
           tabIndex={0}
-          onClick={() => props.dispatch?.({ type: 'settings/changeSetting', payload: { darkMode: !darkMode } })}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              props.dispatch?.({ type: 'settings/changeSetting', payload: { darkMode: !darkMode } });
-            }
-          }}
+          data-testid="theme-switch"
         >
-          {darkMode ? <BulbFilled /> : <BulbOutlined />}
+          {darkMode ? <MoonOutlined /> : <SunOutlined />}
         </span>
-      </Tooltip>
+      </Dropdown>
+      <SelectLang globalIconClassName={styles.action} style={selectLangStyle} />
       <Avatar />
-      {REACT_APP_ENV && (
-        <span>
-          <Tag color={ENVTagColor[REACT_APP_ENV]}>{REACT_APP_ENV}</Tag>
-        </span>
-      )}
-      <SelectLang className={styles.action} />
     </div>
   );
 };
 
 export default connect(({ settings }: ConnectState) => ({
-  theme: settings.darkMode ? ('dark' as const) : settings.navTheme,
-  layout: settings.layout,
   darkMode: settings.darkMode,
+  themePreference: settings.themePreference,
 }))(GlobalHeaderRight);

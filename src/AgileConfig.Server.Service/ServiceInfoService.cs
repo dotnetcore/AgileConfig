@@ -45,6 +45,8 @@ public class ServiceInfoService : IServiceInfoService
     public async Task<bool> RemoveAsync(string id)
     {
         await _serviceInfoRepository.DeleteAsync(id);
+        ClearCache();
+        _tinyEventBus.Fire(new ServiceUnRegisterEvent(id));
         return true;
     }
 

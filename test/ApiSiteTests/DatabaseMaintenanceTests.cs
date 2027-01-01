@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AgileConfig.Server.Apisite;
@@ -38,8 +40,6 @@ public class DatabaseMaintenanceTests
         _originalEnvironments = ISettingService.EnvironmentList;
         Global.Config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>
         {
-            ["adminConsole"] = "true",
-            ["cluster"] = "false",
             ["serviceUnhealthInterval"] = "60",
             ["serviceHealthCheckRecoveryGraceSeconds"] = "60",
             ["removeServiceInterval"] = "120"
@@ -54,7 +54,8 @@ public class DatabaseMaintenanceTests
     }
 
     [TestMethod]
-    public async Task NodeWorker_RetriesFailedRounds_UsesFreshScopes_AndStopsInFlightWork()
+    public async Task RegistryMonitor_RetriesFailedRounds_UsesFreshScopes_AndStopsInFlightWork()
+
     {
         var state = new InitializationState();
         state.MarkReady();
@@ -67,18 +68,18 @@ public class DatabaseMaintenanceTests
         {
             _.GetRequiredService<DisposalMarker>();
             var round = Interlocked.Increment(ref rounds);
-            var proxy = new Mock<IRemoteServerNodeProxy>();
-            proxy.Setup(x => x.TestEchoAsync(It.IsAny<CancellationToken>())).Returns(async (CancellationToken token) =>
+            var check = new Mock<IServiceHealthCheckService>();
+            check.Setup(x => x.CheckAsync(It.IsAny<CancellationToken>())).Returns(async (CancellationToken token) =>
             {
                 if (round == 1) throw new TimeoutException();
                 secondRound.TrySetResult();
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
             });
-            return proxy.Object;
+            return check.Object;
         });
         using var provider = services.BuildServiceProvider();
-        using var worker = new NodeMonitorService(provider.GetRequiredService<IServiceScopeFactory>(), state,
-            new FastRetryTimeProvider(), NullLogger<NodeMonitorService>.Instance);
+        using var worker = new RegistryMonitorService(provider.GetRequiredService<IServiceScopeFactory>(), state,
+            new FastRetryTimeProvider(), NullLogger<RegistryMonitorService>.Instance, Global.Config);
         await worker.StartAsync(CancellationToken.None);
         await secondRound.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.AreEqual(1, Volatile.Read(ref disposedScopes));
@@ -138,19 +139,27 @@ public class DatabaseMaintenanceTests
         Assert.AreEqual(HttpStatusCode.OK, live.StatusCode);
         using var initializing = await host.Client.GetAsync("/api/v2/applications");
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, initializing.StatusCode);
+        var status = await GetStatusAsync(host);
+        Assert.AreEqual("initializing", status.GetProperty("database").GetString());
+        Assert.IsFalse(status.GetProperty("snapshotReady").GetBoolean());
         Volatile.Write(ref databaseAvailable, 1);
         await host.Services.GetRequiredService<InitializationState>().Ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var ready = await host.Client.GetAsync("/api/v2/applications");
         Assert.AreEqual(HttpStatusCode.OK, ready.StatusCode);
+        Assert.AreEqual("available", (await GetStatusAsync(host)).GetProperty("database").GetString());
 
         var circuit = host.Services.GetRequiredService<DatabaseCircuitRegistry>().Get();
         for (var i = 0; i < 3; i++)
             Assert.Throws<DatabaseUnavailableException>(() => circuit.Execute<int>(() => throw new TimeoutException()));
         using var unavailable = await host.Client.GetAsync("/api/v2/applications");
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+        Assert.AreEqual("unavailable", (await GetStatusAsync(host)).GetProperty("database").GetString());
         time.Advance(TimeSpan.FromSeconds(10));
         using var recovered = await host.Client.GetAsync("/api/v2/applications");
         Assert.AreEqual(HttpStatusCode.OK, recovered.StatusCode);
+        status = await GetStatusAsync(host);
+        Assert.AreEqual("available", status.GetProperty("database").GetString());
+        Assert.AreEqual("management", status.GetProperty("role").GetString());
         using var unauthorized = await host.SendAsync(HttpMethod.Get, "/api/v2/applications",
             authorization: V2ApiSiteTestHost.BasicAuthentication("admin", "wrong-password"));
         Assert.AreEqual(HttpStatusCode.Forbidden, unauthorized.StatusCode);
@@ -271,24 +280,45 @@ public class DatabaseMaintenanceTests
     }
 
     [TestMethod]
-    public async Task NodeEcho_DoesNotMarkNodeOfflineWhenShutdownCancelsTheHttpRequest()
+    public async Task HealthChecks_ProbeConcurrently_ButCallTheScopedRepositoryOneAtATime()
     {
-        using var cancellation = new CancellationTokenSource();
-        var node = new ServerNode { Id = "http://node", Status = NodeStatus.Online };
-        var nodes = new Mock<IServerNodeService>();
-        nodes.Setup(x => x.GetAllNodesAsync()).ReturnsAsync(new List<ServerNode> { node });
-        nodes.Setup(x => x.GetAsync(node.Id)).ReturnsAsync(node);
-        var http = new Mock<IRestClient>();
-        http.Setup(x => x.GetAsync("http://node/home/echo", It.IsAny<CancellationToken>())).Returns(() =>
+        var time = new AdjustableTimeProvider();
+        var recovery = new ServiceHealthCheckRecovery(DatabaseResilienceTests.CreateCircuit(time),
+            time, Global.Config, NullLogger<ServiceHealthCheckRecovery>.Instance);
+        recovery.IsInGracePeriod();
+        time.Advance(TimeSpan.FromSeconds(60));
+        var now = time.GetLocalNow().DateTime;
+        var servers = Enumerable.Range(0, 8).Select(i => new ServiceInfo
         {
-            cancellation.Cancel();
-            return Task.FromCanceled<HttpResponseMessage>(cancellation.Token);
-        });
-        var proxy = new RemoteServerNodeProxy(NullLoggerFactory.Instance, http.Object, nodes.Object,
-            Mock.Of<ISysLogService>());
-        await Assert.ThrowsAsync<OperationCanceledException>(() => proxy.TestEchoAsync(cancellation.Token));
-        Assert.AreEqual(NodeStatus.Online, node.Status);
-        nodes.Verify(x => x.UpdateAsync(It.IsAny<ServerNode>()), Times.Never);
+            Id = $"server{i}", HeartBeatMode = "server", CheckUrl = $"http://service{i}/health",
+            Status = ServiceStatus.Unhealthy, LastHeartBeat = now
+        }).ToList();
+        var expired = Enumerable.Range(0, 4).Select(i => Client($"expired{i}", now.AddSeconds(-61))).ToList();
+        var removed = Enumerable.Range(0, 4).Select(i => Client($"removed{i}", now.AddSeconds(-121))).ToList();
+
+        var writes = new ConcurrencyMeter();
+        var probes = new ConcurrencyMeter();
+        var services = new Mock<IServiceInfoService>();
+        services.Setup(x => x.QueryAsync(It.IsAny<Expression<Func<ServiceInfo, bool>>>()))
+            .ReturnsAsync(servers.Concat(expired).Concat(removed).ToList());
+        services.Setup(x => x.UpdateServiceStatus(It.IsAny<ServiceInfo>(), It.IsAny<ServiceStatus>()))
+            .Returns(() => writes.MeasureAsync(true));
+        services.Setup(x => x.RemoveAsync(It.IsAny<string>())).Returns(() => writes.MeasureAsync(true));
+        var http = new Mock<IRestClient>();
+        http.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() => probes.MeasureAsync(new HttpResponseMessage(HttpStatusCode.OK)));
+        var checker = new ServiceHealthCheckService(services.Object, NullLogger<ServiceHealthCheckService>.Instance,
+            http.Object, recovery, time);
+
+        await checker.CheckAsync(CancellationToken.None);
+
+        Assert.AreEqual(1, writes.Max);
+        Assert.IsTrue(probes.Max > 1, $"Expected concurrent probes, got {probes.Max}.");
+        foreach (var service in servers)
+            services.Verify(x => x.UpdateServiceStatus(service, ServiceStatus.Healthy), Times.Once);
+        foreach (var service in expired)
+            services.Verify(x => x.UpdateServiceStatus(service, ServiceStatus.Unhealthy), Times.Once);
+        foreach (var service in removed) services.Verify(x => x.RemoveAsync(service.Id), Times.Once);
     }
 
     private static ServiceInfo Client(string id, DateTime heartbeat) => new()
@@ -296,10 +326,46 @@ public class DatabaseMaintenanceTests
         Id = id, HeartBeatMode = "client", Status = ServiceStatus.Healthy, LastHeartBeat = heartbeat
     };
 
+    /// <summary>
+    ///     Reads /health/status anonymously; it reports states only.
+    /// </summary>
+    internal static async Task<JsonElement> GetStatusAsync(V2ApiSiteTestHost host)
+    {
+        using var client = host.Server.CreateClient();
+        using var response = await client.GetAsync("/health/status");
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        var status = await V2ApiSiteTestHost.ReadJsonAsync(response);
+        CollectionAssert.AreEquivalent(new[] { "role", "database", "snapshotReady" },
+            status.EnumerateObject().Select(x => x.Name).ToArray());
+        return status;
+    }
+
     private sealed class FastRetryTimeProvider : TimeProvider
     {
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period) =>
             System.CreateTimer(callback, state, TimeSpan.FromMilliseconds(1), period);
+    }
+
+    private sealed class ConcurrencyMeter
+    {
+        private readonly object _gate = new();
+        private int _current;
+
+        public int Max { get; private set; }
+
+        public async Task<T> MeasureAsync<T>(T result)
+        {
+            lock (_gate) Max = Math.Max(Max, ++_current);
+            try
+            {
+                await Task.Delay(20);
+                return result;
+            }
+            finally
+            {
+                lock (_gate) _current--;
+            }
+        }
     }
 
     private sealed class DisposalMarker(Action dispose) : IDisposable

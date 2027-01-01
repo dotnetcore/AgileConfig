@@ -8,6 +8,8 @@ import { queryRoles } from '@/services/role';
 import { useIntl, getIntl, getLocale } from '@umijs/max';
 import UpdateUser from './comps/updateUser';
 import { getAuthority } from '@/utils/authority';
+import PageHeader from '@/components/PageHeader';
+import listStyles from '@/styles/listPage.less';
 import { RequireFunction } from '@/utils/permission';
 
 const { confirm } = Modal;
@@ -178,6 +180,7 @@ const userList:React.FC = () => {
         id: 'pages.user.table.cols.username',
       }),
       dataIndex: 'userName',
+      render: (_, record) => <span className={`${listStyles.mono} ${listStyles.name}`}>{record.userName}</span>,
     },
     {
       title: intl.formatMessage({
@@ -286,30 +289,35 @@ const userList:React.FC = () => {
     }
   ];
   return (
-    <PageContainer>
-      <ProTable     
-      options={
-        false
-      }
-        rowKey="id"
-        actionRef={actionRef}
-        columns = {columns}
-        request = { (params, sorter, filter) => queryUsers(params) }
-        toolBarRender={() => [
-          <RequireFunction fn="USER_ADD" key="add" fallback={null}>
-            <Button
-              icon={<PlusOutlined />}
-              type="primary"
-              onClick={() => {
-                handleModalVisible(true);
-              }}
-            >
-              {intl.formatMessage({ id: 'pages.user.table.cols.action.add' })}
-            </Button>
-          </RequireFunction>,
-        ]}
-      />
-
+    <PageContainer pageHeaderRender={false}>
+      <div className={listStyles.page}>
+        <PageHeader
+          title={intl.formatMessage({ id: 'menu.list.user-list' })}
+          description={intl.formatMessage({ id: 'pages.user.description' })}
+          actions={
+            <RequireFunction fn="USER_ADD" fallback={null}>
+              <Button
+                icon={<PlusOutlined />}
+                type="primary"
+                onClick={() => {
+                  handleModalVisible(true);
+                }}
+              >
+                {intl.formatMessage({ id: 'pages.user.table.cols.action.add' })}
+              </Button>
+            </RequireFunction>
+          }
+        />
+        <ProTable
+          cardBordered
+          options={false}
+          search={{ labelWidth: 'auto' }}
+          rowKey="id"
+          actionRef={actionRef}
+          columns={columns}
+          request={(params) => queryUsers(params)}
+        />
+      </div>
     <ModalForm 
         modalProps={
           {

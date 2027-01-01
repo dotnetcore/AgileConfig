@@ -10,39 +10,39 @@ public class WebsocketCollectionTests
     [TestMethod]
     public void AddClientTest()
     {
-        WebsocketCollection.Instance.Clear();
+        var collection = new WebsocketCollection();
 
         var client = new WebsocketClient();
         client.Id = Guid.NewGuid().ToString();
-        WebsocketCollection.Instance.AddClient(client);
-        WebsocketCollection.Instance.AddClient(client);
-        Assert.AreEqual(1, WebsocketCollection.Instance.Count);
+        collection.AddClient(client);
+        collection.AddClient(client);
+        Assert.AreEqual(1, collection.Count);
 
         var client1 = new WebsocketClient();
         client1.Id = Guid.NewGuid().ToString();
-        WebsocketCollection.Instance.AddClient(client1);
-        WebsocketCollection.Instance.AddClient(client1);
-        Assert.AreEqual(2, WebsocketCollection.Instance.Count);
+        collection.AddClient(client1);
+        collection.AddClient(client1);
+        Assert.AreEqual(2, collection.Count);
     }
 
     [TestMethod]
     public void RemoveClientTest()
     {
-        WebsocketCollection.Instance.Clear();
+        var collection = new WebsocketCollection();
 
         var client = new WebsocketClient();
         client.Id = Guid.NewGuid().ToString();
-        WebsocketCollection.Instance.AddClient(client);
+        collection.AddClient(client);
         var client1 = new WebsocketClient();
         client1.Id = Guid.NewGuid().ToString();
-        WebsocketCollection.Instance.AddClient(client1);
-        Assert.AreEqual(2, WebsocketCollection.Instance.Count);
+        collection.AddClient(client1);
+        Assert.AreEqual(2, collection.Count);
 
-        WebsocketCollection.Instance.RemoveClient(client1, WebSocketCloseStatus.Empty, "");
-        WebsocketCollection.Instance.RemoveClient(client1, WebSocketCloseStatus.Empty, "");
-        Assert.AreEqual(1, WebsocketCollection.Instance.Count);
-        WebsocketCollection.Instance.RemoveClient(client, WebSocketCloseStatus.Empty, "");
-        WebsocketCollection.Instance.RemoveClient(client, WebSocketCloseStatus.Empty, "");
-        Assert.AreEqual(0, WebsocketCollection.Instance.Count);
+        collection.RemoveClient(client1, WebSocketCloseStatus.Empty, "");
+        collection.RemoveClient(client1, WebSocketCloseStatus.Empty, "");
+        Assert.AreEqual(1, collection.Count);
+        collection.RemoveClient(client, WebSocketCloseStatus.Empty, "");
+        collection.RemoveClient(client, WebSocketCloseStatus.Empty, "");
+        Assert.AreEqual(0, collection.Count);
     }
 }

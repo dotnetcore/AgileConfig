@@ -1,79 +1,116 @@
-@import '~@/styles/variables.less';
-
-.container {
+.page {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  overflow: auto;
-  background: @layout-body-background;
+  min-height: 100vh;
+  background: var(--ant-color-bg-container);
+}
+
+.container {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1.05fr 1fr;
+}
+
+.brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 560px;
+  padding: 48px 56px;
+  overflow: hidden;
+  color: #fff;
+  background: radial-gradient(120% 90% at 20% 10%, #7a3be0 0%, #4b1a9e 38%, #22075e 70%, #120338 100%);
+}
+
+.brandLogo {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 650;
+  font-size: 18px;
+}
+
+.brandMark {
+  flex: none;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 6px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 11px;
+  box-shadow: 0 4px 14px rgba(18, 3, 56, 0.35);
+}
+
+.art {
+  position: absolute;
+  top: 70px;
+  right: -60px;
+  width: 560px;
+  opacity: 0.95;
+  pointer-events: none;
+}
+
+.brandTitle {
+  position: relative;
+  margin: auto 0 0;
+  color: #fff;
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.brandDesc {
+  position: relative;
+  max-width: 440px;
+  margin: 14px 0 0;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 15px;
+}
+
+.brandFoot {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-top: 40px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  a {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: inherit;
+    &:hover {
+      color: #fff;
+    }
+  }
+}
+
+.formSide {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 24px;
 }
 
 .lang {
-  width: 100%;
-  height: 40px;
-  line-height: 44px;
-  text-align: right;
-  :global(.ant-dropdown-trigger) {
-    margin-right: 24px;
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  color: var(--ant-color-text-secondary);
+  border-radius: 8px;
+  &:hover {
+    color: var(--ant-color-text);
+    background: var(--ant-color-fill-tertiary);
   }
 }
 
-.content {
-  flex: 1;
-  padding: 32px 0;
-}
-
-@media (min-width: @screen-md-min) {
-  .container {
-    background-image: url('https://gw.alipayobjects.com/zos/rmsportal/TVYTbAXWheQpRcWDaDMu.svg');
-    background-repeat: no-repeat;
-    background-position: center 110px;
-    background-size: 100%;
-  }
-
-  .content {
-    padding: 32px 0 24px;
-  }
-}
-
-.top {
-  text-align: center;
-}
-
-.header {
-  height: 44px;
-  line-height: 44px;
-  a {
-    text-decoration: none;
-  }
-}
-
-.logo {
-  height: 44px;
-  margin-right: 16px;
-  vertical-align: top;
-}
-
-.title {
-  position: relative;
-  top: 2px;
-  color: @heading-color;
-  font-weight: 600;
-  font-size: 33px;
-  font-family: Avenir, 'Helvetica Neue', Arial, Helvetica, sans-serif;
-}
-
-.desc {
-  margin-top: 12px;
-  margin-bottom: 40px;
-  color: @text-color-secondary;
-  font-size: @font-size-base;
-}
-
-:global(html.dark-mode) {
-  @media (min-width: @screen-md-min) {
-    .container {
-      background-image: none;
-    }
-  }
+.form {
+  width: 360px;
+  max-width: 100%;
 }

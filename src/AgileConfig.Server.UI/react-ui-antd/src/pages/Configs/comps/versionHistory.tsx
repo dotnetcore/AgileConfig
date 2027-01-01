@@ -139,7 +139,7 @@ const VersionHistory : React.FC<VersionHistoryFormProps> = (props)=>{
                         {
                           i === 0 ? <Tag>{intl.formatMessage({id: 'pages.config.history.current'})}</Tag> : ''
                         }
-                        <div style={{color:"#8c8c8c"}}>
+                        <div style={{color:"var(--ant-color-text-tertiary)"}}>
                           {
                             e.timelineNode.log
                           }
