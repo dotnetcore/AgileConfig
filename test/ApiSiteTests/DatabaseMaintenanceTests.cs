@@ -279,6 +279,48 @@ public class DatabaseMaintenanceTests
         services.Verify(x => x.UpdateServiceStatus(It.IsAny<ServiceInfo>(), ServiceStatus.Unhealthy), Times.Never);
     }
 
+    [TestMethod]
+    public async Task HealthChecks_ProbeConcurrently_ButCallTheScopedRepositoryOneAtATime()
+    {
+        var time = new AdjustableTimeProvider();
+        var recovery = new ServiceHealthCheckRecovery(DatabaseResilienceTests.CreateCircuit(time),
+            time, Global.Config, NullLogger<ServiceHealthCheckRecovery>.Instance);
+        recovery.IsInGracePeriod();
+        time.Advance(TimeSpan.FromSeconds(60));
+        var now = time.GetLocalNow().DateTime;
+        var servers = Enumerable.Range(0, 8).Select(i => new ServiceInfo
+        {
+            Id = $"server{i}", HeartBeatMode = "server", CheckUrl = $"http://service{i}/health",
+            Status = ServiceStatus.Unhealthy, LastHeartBeat = now
+        }).ToList();
+        var expired = Enumerable.Range(0, 4).Select(i => Client($"expired{i}", now.AddSeconds(-61))).ToList();
+        var removed = Enumerable.Range(0, 4).Select(i => Client($"removed{i}", now.AddSeconds(-121))).ToList();
+
+        var writes = new ConcurrencyMeter();
+        var probes = new ConcurrencyMeter();
+        var services = new Mock<IServiceInfoService>();
+        services.Setup(x => x.QueryAsync(It.IsAny<Expression<Func<ServiceInfo, bool>>>()))
+            .ReturnsAsync(servers.Concat(expired).Concat(removed).ToList());
+        services.Setup(x => x.UpdateServiceStatus(It.IsAny<ServiceInfo>(), It.IsAny<ServiceStatus>()))
+            .Returns(() => writes.MeasureAsync(true));
+        services.Setup(x => x.RemoveAsync(It.IsAny<string>())).Returns(() => writes.MeasureAsync(true));
+        var http = new Mock<IRestClient>();
+        http.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() => probes.MeasureAsync(new HttpResponseMessage(HttpStatusCode.OK)));
+        var checker = new ServiceHealthCheckService(services.Object, NullLogger<ServiceHealthCheckService>.Instance,
+            http.Object, recovery, time);
+
+        await checker.CheckAsync(CancellationToken.None);
+
+        Assert.AreEqual(1, writes.Max);
+        Assert.IsTrue(probes.Max > 1, $"Expected concurrent probes, got {probes.Max}.");
+        foreach (var service in servers)
+            services.Verify(x => x.UpdateServiceStatus(service, ServiceStatus.Healthy), Times.Once);
+        foreach (var service in expired)
+            services.Verify(x => x.UpdateServiceStatus(service, ServiceStatus.Unhealthy), Times.Once);
+        foreach (var service in removed) services.Verify(x => x.RemoveAsync(service.Id), Times.Once);
+    }
+
     private static ServiceInfo Client(string id, DateTime heartbeat) => new()
     {
         Id = id, HeartBeatMode = "client", Status = ServiceStatus.Healthy, LastHeartBeat = heartbeat
@@ -302,6 +344,28 @@ public class DatabaseMaintenanceTests
     {
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period) =>
             System.CreateTimer(callback, state, TimeSpan.FromMilliseconds(1), period);
+    }
+
+    private sealed class ConcurrencyMeter
+    {
+        private readonly object _gate = new();
+        private int _current;
+
+        public int Max { get; private set; }
+
+        public async Task<T> MeasureAsync<T>(T result)
+        {
+            lock (_gate) Max = Math.Max(Max, ++_current);
+            try
+            {
+                await Task.Delay(20);
+                return result;
+            }
+            finally
+            {
+                lock (_gate) _current--;
+            }
+        }
     }
 
     private sealed class DisposalMarker(Action dispose) : IDisposable

@@ -84,6 +84,23 @@ public class ServiceHealthCheckService : IServiceHealthCheckService
             var services = await _serviceInfoService
                 .QueryAsync(x => x.HeartBeatMode != null && x.HeartBeatMode != "");
             var inGracePeriod = _recovery.IsInGracePeriod();
+            // Services are probed concurrently, but the scoped repository behind _serviceInfoService
+            // (a FreeSql DbContext) is not thread-safe, so its calls are made one at a time.
+            using var databaseGate = new SemaphoreSlim(1, 1);
+
+            async Task WriteAsync(Func<Task> write, CancellationToken token)
+            {
+                await databaseGate.WaitAsync(token);
+                try
+                {
+                    await write();
+                }
+                finally
+                {
+                    databaseGate.Release();
+                }
+            }
+
             await Parallel.ForEachAsync(services, new ParallelOptions
             {
                 MaxDegreeOfParallelism = 8,
@@ -98,7 +115,7 @@ public class ServiceHealthCheckService : IServiceHealthCheckService
                 if (!inGracePeriod && RemoveServiceInterval > 0 &&
                     (now - lastHeartbeat).TotalSeconds > RemoveServiceInterval)
                 {
-                    await _serviceInfoService.RemoveAsync(service.Id);
+                    await WriteAsync(() => _serviceInfoService.RemoveAsync(service.Id), token);
                     return;
                 }
 
@@ -106,7 +123,8 @@ public class ServiceHealthCheckService : IServiceHealthCheckService
                 {
                     if (!inGracePeriod && (now - lastHeartbeat).TotalSeconds > UnhealthInterval &&
                         service.Status == ServiceStatus.Healthy)
-                        await _serviceInfoService.UpdateServiceStatus(service, ServiceStatus.Unhealthy);
+                        await WriteAsync(() => _serviceInfoService.UpdateServiceStatus(service,
+                            ServiceStatus.Unhealthy), token);
                     return;
                 }
 
@@ -114,14 +132,15 @@ public class ServiceHealthCheckService : IServiceHealthCheckService
                 {
                     if (string.IsNullOrWhiteSpace(service.CheckUrl))
                     {
-                        await _serviceInfoService.UpdateServiceStatus(service, ServiceStatus.Unhealthy);
+                        await WriteAsync(() => _serviceInfoService.UpdateServiceStatus(service,
+                            ServiceStatus.Unhealthy), token);
                         return;
                     }
 
                     var result = await CheckAService(service, token);
                     token.ThrowIfCancellationRequested();
-                    await _serviceInfoService.UpdateServiceStatus(service,
-                        result ? ServiceStatus.Healthy : ServiceStatus.Unhealthy);
+                    await WriteAsync(() => _serviceInfoService.UpdateServiceStatus(service,
+                        result ? ServiceStatus.Healthy : ServiceStatus.Unhealthy), token);
                 }
             });
         }
